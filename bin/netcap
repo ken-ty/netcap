@@ -40,9 +40,10 @@
   netcap --version                            version (also -V, or netcap version)
 
 The command layout is borrowed from tailscale. status (real state) and get (settings) are separate
-commands, set changes only the persistent settings, and the flags of on are "the complete desired state
-for this time". Only the verbs are not borrowed: netcap's domain already uses up/down for upload and
-download, so it keeps on/off instead of tailscale's up/down.
+commands, set changes the default (a cap in effect follows the new values at once, but set never turns
+a cap on or off), and the flags of on are "the complete desired state for this time". Only the verbs
+are not borrowed: netcap's domain already uses up/down for upload and download, so it keeps on/off
+instead of tailscale's up/down.
 
 What runs on each device:
   mac              : /Library/PrivilegedHelperTools/netcap-agent    (entry point; also the forced command)
@@ -1574,7 +1575,8 @@ JA = {
   netcap --version                            バージョン (-V、netcap version でも可)
 
 コマンドの形は tailscale に倣っている。status (実際の状態) と get (設定) は別のコマンドで、
-set は永続する設定だけを変え、on のフラグは「今回の望む状態のすべて」を表す。動詞だけは倣っていない。
+set は既定値を変え (上限がかかっていれば、その場で新しい値に追従する。かけ外しはしない)、
+on のフラグは「今回の望む状態のすべて」を表す。動詞だけは倣っていない。
 netcap の領域では up/down が既に上り/下りの意味なので、tailscale の up/down ではなく on/off にしている。
 
 各機器で動くもの:
