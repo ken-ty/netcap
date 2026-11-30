@@ -141,7 +141,7 @@ netcap profiles                             list profiles
 netcap profile set <profile> <device>=<value> …  add a profile, or replace it (values as in the profiles file)
 netcap profile rm <profile>                 remove a profile
 netcap protect <host> [--up N --down N] [--load MB] [--for 30m]  cap every other device; show <host>'s check before and after
-netcap protect --off                        put each device back as it was
+netcap protect --off [<host>]               put each device back as it was (<host>: only that one)
 netcap protect [--json]                     show whether protect is in effect, on which device, and until when
 netcap install [<name>] [--ssh DEST] [--boot on|off] [--with-download|--without-download]  install the agent on a device and register it (--boot on: cap at boot)
 netcap uninstall <host> [--config-only]     remove this controller's key and registration (the agent goes with the last)
