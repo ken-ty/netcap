@@ -26,6 +26,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 - `netcap import --replace` refuses a file without a device protect has capped, which `protect --off` could no longer
   find (#145)
+- `netcap -h` said set changes only the persistent settings. It now says what set has always done: it changes the
+  default, and a cap in effect follows the new values at once; set never turns a cap on or off (#144)
 
 ## [0.16.0] - 2026-11-09
 
