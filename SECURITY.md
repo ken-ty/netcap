@@ -29,8 +29,8 @@ such as a shared sync folder. netcap creates `protect.json` readable only by you
 
 ### What a leaked netcap key allows
 
-The key is pinned to the agent on each device (`restrict,command="… netcap-agent --allow '…'"`), so it runs
-the verbs in `--allow` and nothing else: no shell, no pty, no forwarding. With the default verbs, a holder of the key can:
+The key is pinned to the agent on each device (`restrict,command="… netcap-agent --allow full"`), so it runs
+the verbs `--allow` allows and nothing else: no shell, no pty, no forwarding. With `full`, a holder of the key can:
 
 - Read the state and settings of each device (`status`, `get`) and run a measurement (`check`). `check --bytes N` sets how
   much the measurement transfers, and the agent refuses more than 100 MB (`N` from 1 to 100000000)
@@ -44,7 +44,7 @@ the verbs in `--allow` and nothing else: no shell, no pty, no forwarding. With t
 
 | OS | First gate | Second gate |
 | --- | --- | --- |
-| macOS, Linux | The forced command: only the verbs in `--allow`, numeric arguments only (plus `--for <seconds>` at the end of `on`, and `--bytes` of 1 to 100000000 for `check`) | sudoers: only the shaper's fixed verbs, without a password |
+| macOS, Linux | The forced command: only the verbs `--allow` allows, numeric arguments only (plus `--for <seconds>` at the end of `on`, and `--bytes` of 1 to 100000000 for `check`) | sudoers: only the shaper's fixed verbs, without a password |
 | Windows | The forced command, with the same checks | None. An Administrator's ssh session runs elevated |
 
 On Windows the forced command is the only gate, so a netcap key line added by hand without

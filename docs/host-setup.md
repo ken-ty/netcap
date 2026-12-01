@@ -170,7 +170,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/netcap -C netcap@<this-machine> -N ""
 Add one line to `~/.ssh/authorized_keys` on the controlled Mac (the public key is `~/.ssh/netcap.pub`):
 
 ```text
-restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow 'status get check on off set'" ssh-ed25519 AAAA… netcap@<this-machine>
+restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow full" ssh-ed25519 AAAA… netcap@<this-machine>
 ```
 
 On a controlled Linux device, use `/usr/libexec/netcap/netcap-agent` as the agent path.
@@ -178,11 +178,15 @@ On a controlled Linux device, use `/usr/libexec/netcap/netcap-agent` as the agen
 On a controlled Windows device, for an administrator's key, add to `C:\ProgramData\ssh\administrators_authorized_keys`:
 
 ```text
-restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow 'status get check on off set unload-driver'" ssh-ed25519 AAAA… netcap@<this-machine>
+restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow full" ssh-ed25519 AAAA… netcap@<this-machine>
 ```
 
-`unload-driver` is a low-level verb ([operations.md](operations.md#low-level-commands)); leave it out to refuse it.
-`netcap install` adds it to a line that netcap wrote before it existed, and leaves a line changed by hand as it is.
+`--allow` takes a role, and the agent on the device knows which verbs it allows: `full` allows every verb, `read` only
+`status get check`. A verb added in a later version comes with the agent, so the key line stays as it is.
+To allow some verbs only, spell them out instead: `--allow 'status get check on off'`. On Windows, `full` includes
+the low-level verb `unload-driver` ([operations.md](operations.md#low-level-commands)); to refuse it, spell out the
+other verbs. `netcap install` puts the role in place of a line an older netcap wrote with the verbs spelled out, and
+leaves a line changed by hand as it is.
 
 Put your usual ssh Host in the route column of `hosts`. Once `~/.ssh/netcap` exists, netcap offers only that key
 (`IdentitiesOnly=yes`), so a device that has the line above runs nothing but the agent. Without it, ssh would offer the keys
@@ -191,7 +195,7 @@ So a device must have the netcap key: for one you added to `hosts` by hand, run 
 netcap also turns off connection sharing (`ControlPath=none`): a shared `ControlMaster` connection from your own login
 would skip the forced command too.
 
-- Only the verbs listed in `--allow` get through. For a read-only device, use `'status get check'`
+- Only the verbs `--allow` allows get through. For a read-only device, use `read`
 - `restrict` disables the shell, pty, and forwarding. The agent only splits arguments on whitespace and never interprets them as a shell
 - Windows has no second gate like sudoers, so the forced command is the only gate
 - `netcap doctor` reads the file on each device reached over ssh and warns about a line for this machine's key that lacks
