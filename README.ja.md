@@ -134,9 +134,9 @@ netcap protect --off                              # 各端末を元の状態に�
 ```text
 netcap status [<host>|all] [--json]         実際にかかっている上限を読む
 netcap get    [<host>|all] [--json]         設定 (既定値・起動時の挙動) を読む
-netcap on     <host>|all [--up N --down N] [--for 30m] [--yes]  上限をかける (flag は今回だけ。--for はその時間で外れる。--yes は下記)
+netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]  上限をかける (flag は今回だけ。--save で既定値にもする。--for はその時間で外れる。--yes は下記)
 netcap off    <host>|all                    上限を外す (boot=on なら再起動で既定の上限がかかり直す)
-netcap set    <host>|all --up N --down N    既定を書き換える
+netcap set    <host>|all --up N --down N    既定を書き換える (かかっている上限は次の on まで今の値のまま)
 netcap check  [<host>|all] [--bytes N] [--json]  実測 (curl の上下 + ping。--bytes: 転送する量。100 MB まで)
 netcap use    <profile> [--for 30m]         プロファイルを適用 (--for: 絞った各端末がその時間で外す)
 netcap profiles                             プロファイル一覧

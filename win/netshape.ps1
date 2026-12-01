@@ -254,12 +254,8 @@ function Set-Default([string[]]$a) {
   $tmp = "$Conf.tmp"
   "# netshape.ps1 defaults. Written by netshape.ps1 set`r`nUP_MBIT=$($a[0])`r`nDOWN_MBIT=$($a[1])" | Set-Content -Path $tmp -Encoding ASCII
   Move-Item -Force $tmp $Conf
-  if (Ours | Where-Object Name -eq 'netcap-wan') {
-    try { Apply $a | Out-Null } catch { [Console]::Error.WriteLine("$_"); exit 1 }  # keeps a pending --for
-    "netshape SET up=$($a[0])Mbit/s down=$($a[1])Mbit/s (reapplied, since a cap was in effect)"
-  } else {
-    "netshape SET up=$($a[0])Mbit/s down=$($a[1])Mbit/s (takes effect at the next on)"
-  }
+  # Only the default: a cap in effect keeps its values (and any --for) until the next on (netcap on --save does both)
+  "netshape SET up=$($a[0])Mbit/s down=$($a[1])Mbit/s (takes effect at the next on)"
 }
 
 # unload-driver: netcap never stops the WinDivert service on its own (basil00/WinDivert#406: stopping it under an open

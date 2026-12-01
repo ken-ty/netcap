@@ -3,13 +3,14 @@
 
   netcap status [<host>|all] [--json]         read the real state (pf pipes / tc classes / QoS policy)
   netcap get    [<host>|all] [--json]         read the settings (default, boot behavior)
-  netcap on     <host>|all [--up N --down N] [--for 30m] [--yes]
-                                              apply a cap; flags apply this time only. --for: the device
-                                              lifts it by itself after that long. A Windows device without
-                                              WinDivert caps upload only; on a terminal, on offers to install
-                                              it (--yes: without asking)
+  netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]
+                                              apply a cap; flags apply this time only. --save: make them the
+                                              default too (set, then on). --for: the device lifts it by itself
+                                              after that long. A Windows device without WinDivert caps upload
+                                              only; on a terminal, on offers to install it (--yes: without asking)
   netcap off    <host>|all                    remove the cap
-  netcap set    <host>|all --up N --down N    change the default (survives reboots)
+  netcap set    <host>|all --up N --down N    change the default (survives reboots). A cap in effect keeps its
+                                              values until the next on
   netcap check  [<host>|all] [--bytes N] [--json]
                                               measure (curl up/down + ping). --bytes: how much to transfer
   netcap use    <profile> [--for 30m]         apply a profile to the devices it lists. --for: each device it
@@ -41,8 +42,9 @@
   netcap --version                            version (also -V, or netcap version)
 
 The command layout is borrowed from tailscale. status (real state) and get (settings) are separate
-commands, set changes the default (a cap in effect follows the new values at once, but set never turns
-a cap on or off), and the flags of on are "the complete desired state for this time". Only the verbs
+commands, set changes only the default (a cap in effect keeps its values until the next on; on --save
+does both, as git pull does fetch and merge), and the flags of on are "the complete desired state for
+this time". Only the verbs
 are not borrowed: netcap's domain already uses up/down for upload and download, so it keeps on/off
 instead of tailscale's up/down.
 
@@ -390,6 +392,8 @@ def cap_args(a):
                       "stay at the default)"))
     if a.cmd == "set" and a.up is None:
         usage_error(_("usage: netcap set <host>|all --up N --down N"))
+    if getattr(a, "save", False) and a.up is None:
+        usage_error(_("--save needs --up and --down: the values to make the default"))
     args = [a.up, a.down] if a.up is not None else []
     bad = [v for v in args if not is_mbit(v)]
     if bad:
@@ -470,13 +474,25 @@ def emit(rows, cols, as_json, verbose=0, footnote=DOWN_NOTE):
     return rc_of(rows)
 
 
-def apply_and_read(jobs, as_json, verbose):
+def apply_and_read(jobs, as_json, verbose, save=None, read="status"):
     """Run each (host, action, args), then read back the real state instead of returning the requested values.
-    A device whose change failed shows the change's own result (why), not the old state it still has"""
+    A device whose change failed shows the change's own result (why), not the old state it still has.
+    save: values to set as the default first (on --save); a device where that fails is not capped."""
     hosts = [j[0] for j in jobs]
+
+    def one(host, action, args):
+        if save is None:
+            return run(host, action, args)
+        first = run(host, "set", save)
+        if first.get("reach") != "ok":
+            return first
+        then = run(host, action, args)
+        then["raw"] = first["raw"] + "\n" + then["raw"]
+        return then
+
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
-        changed = list(ex.map(lambda j: run(*j), jobs))
-    after = fan_out(hosts, "status")
+        changed = list(ex.map(lambda j: one(*j), jobs))
+    after = fan_out(hosts, read)
     rows = []
     for c, s in zip(changed, after):
         if c.get("reach") == "ok" and s.get("reach") == "ok":
@@ -484,7 +500,7 @@ def apply_and_read(jobs, as_json, verbose):
             rows.append(s)
         else:
             rows.append(c)
-    rc = emit(rows, STATUS_COLS, as_json, verbose)
+    rc = emit(rows, GET_COLS if read == "get" else STATUS_COLS, as_json, verbose)
     if any(action == "on" for _, action, _ in jobs):
         windivert_hint(rows)
     return rc
@@ -1592,12 +1608,14 @@ JA = {
 
   netcap status [<host>|all] [--json]         実際の状態を読む (pf のパイプ / tc のクラス / QoS ポリシー)
   netcap get    [<host>|all] [--json]         設定を読む (既定値、起動時の挙動)
-  netcap on     <host>|all [--up N --down N] [--for 30m] [--yes]
-                                              上限をかける。--up/--down は今回だけ有効。--for: その時間が
-                                              経つと機器が自分で外す。WinDivert の無い Windows の機器は上り
-                                              だけ絞る。端末から打つと入れるか聞く (--yes: 聞かずに入れる)
+  netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]
+                                              上限をかける。--up/--down は今回だけ有効。--save: 既定値にも
+                                              する (set してから on)。--for: その時間が経つと機器が自分で
+                                              外す。WinDivert の無い Windows の機器は上りだけ絞る。端末から
+                                              打つと入れるか聞く (--yes: 聞かずに入れる)
   netcap off    <host>|all                    上限を外す
-  netcap set    <host>|all --up N --down N    既定値を変える (再起動後も残る)
+  netcap set    <host>|all --up N --down N    既定値を変える (再起動後も残る)。かかっている上限は、次の on
+                                              まで今の値のまま
   netcap check  [<host>|all] [--bytes N] [--json]
                                               測る (curl の上り/下り + ping)。--bytes: 転送する量
   netcap use    <profile> [--for 30m]         プロファイルを、書かれた端末に適用する。--for: 絞った各端末が
@@ -1627,9 +1645,10 @@ JA = {
   netcap --version                            バージョン (-V、netcap version でも可)
 
 コマンドの形は tailscale に倣っている。status (実際の状態) と get (設定) は別のコマンドで、
-set は既定値を変え (上限がかかっていれば、その場で新しい値に追従する。かけ外しはしない)、
-on のフラグは「今回の望む状態のすべて」を表す。動詞だけは倣っていない。
-netcap の領域では up/down が既に上り/下りの意味なので、tailscale の up/down ではなく on/off にしている。
+set は既定値だけを変え (かかっている上限は次の on まで今の値のまま。on --save は両方をする。
+git の pull が fetch と merge をするのと同じ)、on のフラグは「今回の望む状態のすべて」を表す。
+動詞だけは倣っていない。netcap の領域では up/down が既に上り/下りの意味なので、
+tailscale の up/down ではなく on/off にしている。
 
 各機器で動くもの:
   mac              : /Library/PrivilegedHelperTools/netcap-agent    (入口。forced command も兼ねる)
@@ -1662,9 +1681,13 @@ netcap の領域では up/down が既に上り/下りの意味なので、tailsc
     "a name from hosts, or all": "hosts にある名前、または all",
     "read the real state (pf pipes / tc classes / QoS policy)": "実際の状態を読む (pf のパイプ / tc のクラス / QoS ポリシー)",
     "read the settings (default, boot behavior)": "設定を読む (既定値、起動時の挙動)",
-    "apply a cap; --up/--down apply this time only": "上限をかける。--up/--down は今回だけ有効",
+    "apply a cap; --up/--down apply this time only, unless --save": "上限をかける。--up/--down は今回だけ有効 (--save を除く)",
+    "also make --up/--down the default (set, then on)": "--up/--down を既定値にもする (set してから on)",
+    "--save needs --up and --down: the values to make the default": "--save には --up と --down が要る (既定値にする値)",
+    "a cap in effect keeps its values. To use the new default now: netcap on {host}":
+        "かかっている上限は今の値のまま。新しい既定値を今かけるには: netcap on {host}",
     "remove the cap": "上限を外す",
-    "change the default (survives reboots)": "既定値を変える (再起動後も残る)",
+    "change the default (survives reboots); a cap in effect keeps its values": "既定値を変える (再起動後も残る)。かかっている上限は今の値のまま",
     "measure (curl up/down + ping)": "測る (curl の上り/下り + ping)",
     "bytes to transfer, 1 to 100000000; use less while capped": "転送するバイト数 (1 から 100000000)。上限をかけている間は少なめに",
     "apply a profile to the devices it lists": "プロファイルを、書かれた端末に適用する",
@@ -1959,18 +1982,19 @@ def main():
     add_target(p, optional=True)
     p = sub.add_parser("get", help=_("read the settings (default, boot behavior)"))
     add_target(p, optional=True)
-    p = sub.add_parser("on", help=_("apply a cap; --up/--down apply this time only"))
+    p = sub.add_parser("on", help=_("apply a cap; --up/--down apply this time only, unless --save"))
     add_target(p)
     p.add_argument("--up", metavar="MBIT")
     p.add_argument("--down", metavar="MBIT")
     p.add_argument("--for", dest="for_", metavar="TIME",
                    help=_("the device lifts the cap by itself after this long: 30m, 2h, 1h30m (1m to 24h)"))
+    p.add_argument("--save", action="store_true", help=_("also make --up/--down the default (set, then on)"))
     p.add_argument("-y", "--yes", action="store_true",
                    help=_("win: install WinDivert, without asking, on a device that needs it to cap download"))
     p.add_argument("values", nargs="*", help=argparse.SUPPRESS)  # to catch the old form
     p = sub.add_parser("off", help=_("remove the cap"))
     add_target(p)
-    p = sub.add_parser("set", help=_("change the default (survives reboots)"))
+    p = sub.add_parser("set", help=_("change the default (survives reboots); a cap in effect keeps its values"))
     add_target(p)
     p.add_argument("--up", metavar="MBIT")
     p.add_argument("--down", metavar="MBIT")
@@ -2073,8 +2097,15 @@ def main():
     if a.cmd in ("on", "set"):
         if a.cmd == "on":
             offer_windivert(resolve(a.host), a.yes)
-        rc = apply_and_read([(h, a.cmd, args) for h in resolve(a.host)], a.json, a.verbose)
-        if a.cmd == "on" and not a.json:
+        if a.cmd == "set":  # only the default: read it back, not the cap, which stays as it is
+            rc = apply_and_read([(h, "set", args) for h in resolve(a.host)], a.json, a.verbose, read="get")
+            if not a.json:
+                hint(_("a cap in effect keeps its values. To use the new default now: netcap on {host}")
+                     .format(host=a.host))
+            return rc
+        rc = apply_and_read([(h, "on", args) for h in resolve(a.host)], a.json, a.verbose,
+                            save=cap_args(a) if a.save else None)
+        if not a.json:
             # The way back is printed right where it is needed, in case the cap makes it hard to look up
             hint(_("to undo: netcap off {host}").format(host=a.host))
         return rc

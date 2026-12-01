@@ -264,12 +264,8 @@ set_default() {
   printf '# netcap-netshape defaults. Written by netcap-netshape set\nUP_MBIT=%s\nDOWN_MBIT=%s\n' "$1" "$2" >"$tmp"
   install -o root -g root -m 0644 "$tmp" "$CONF"
   rm -f "$tmp"
-  if [ -n "$(class_mbit "$(dev)")" ]; then
-    apply "$1" "$2" >/dev/null # keeps a pending --for
-    echo "netshape SET up=${1}Mbit/s down=${2}Mbit/s (reapplied, since a cap was in effect)"
-  else
-    echo "netshape SET up=${1}Mbit/s down=${2}Mbit/s (takes effect at the next on / reboot)"
-  fi
+  # Only the default: a cap in effect keeps its values (and any --for) until the next on (netcap on --save does both)
+  echo "netshape SET up=${1}Mbit/s down=${2}Mbit/s (takes effect at the next on / reboot)"
 }
 
 get() {

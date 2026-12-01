@@ -218,10 +218,14 @@ class E2E(unittest.TestCase):
         self.assertCap("on", "2", "3")
         self.assertDefault("1", "1")
 
-    def test_04_set_rewrites_default_and_reapplies(self):
+    # set changes only the default; on --save also applies it (as git pull does fetch and merge)
+    def test_04_set_rewrites_default_only_and_on_save_does_both(self):
+        self.netcap("on", "self", "--up", "6", "--down", "7", "--save")
+        self.assertDefault("6", "7")
+        self.assertCap("on", "6", "7")
         self.netcap("set", "self", "--up", "4", "--down", "5")
         self.assertDefault("4", "5")
-        self.assertCap("on", "4", "5")
+        self.assertCap("on", "6", "7")
 
     def test_05_off(self):
         self.netcap("off", "self")
@@ -262,12 +266,12 @@ class E2E(unittest.TestCase):
                 self.assertFalse(self.timer_loaded())
         agent("off")
 
-    def test_09_set_keeps_the_timer(self):
-        self.assertEqual(agent("on", "--for", "600").returncode, 0)
+    def test_09_set_leaves_the_cap_and_its_timer(self):
+        self.assertEqual(agent("on", "2", "3", "--for", "600").returncode, 0)
         try:
             self.assertEqual(agent("set", "4", "5").returncode, 0)  # the default test_04 left
             r = self.row()
-            self.assertEqual((r["state"], r["up_mbit"]), ("on", "4"), r)
+            self.assertEqual((r["state"], r["up_mbit"]), ("on", "2"), r)
             self.assertTrue(0 < int(r["left"]) <= 600, r)
         finally:
             agent("off")

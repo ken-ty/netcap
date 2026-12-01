@@ -132,9 +132,9 @@ Feature by feature: [docs/platforms.md](docs/platforms.md).
 ```text
 netcap status [<host>|all] [--json]         read the cap actually in effect
 netcap get    [<host>|all] [--json]         read the settings (default, boot behavior)
-netcap on     <host>|all [--up N --down N] [--for 30m] [--yes]  apply a cap (flags apply this time only; --for lifts it after that long; --yes: see below)
+netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]  apply a cap (flags apply this time only; --save makes them the default too; --for lifts it after that long; --yes: see below)
 netcap off    <host>|all                    remove the cap (with boot=on, the default comes back at reboot)
-netcap set    <host>|all --up N --down N    change the default
+netcap set    <host>|all --up N --down N    change the default (a cap in effect keeps its values until the next on)
 netcap check  [<host>|all] [--bytes N] [--json]  measure (curl up/down + ping; --bytes: how much to transfer, up to 100 MB)
 netcap use    <profile> [--for 30m]         apply a profile (--for: each device it caps lifts it after that long)
 netcap profiles                             list profiles
