@@ -10,11 +10,17 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### Added
 
+- `netcap on <host> --up N --down N --save` makes the values the default too, and then applies them: set, then on.
+  A device where saving fails is not capped
 - `netcap protect --off <host>` puts back only that device, and protect goes on for the rest. Naming the protected
   device ends protect, as `--off` alone does (#145)
 
 ### Changed
 
+- **Breaking**: `netcap set` changes only the default. A cap in effect keeps its values, and any `--for`, until the
+  next `on`. set used to apply the new values at once to a device that was capped, which also replaced values that
+  `on --up --down` had given for this time only. To change the default and apply it now: `netcap on <host> --up N
+  --down N --save`. set now reads back the settings (as `get` does) instead of the cap
 - **Breaking**: `netcap protect --off <host>` used to ignore the host and put every device back. To do that now, leave
   the host out (#145)
 - `netcap rename` no longer refuses a device protect has capped: it renames it in what protect has to put back, as it
@@ -26,8 +32,6 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 - `netcap import --replace` refuses a file without a device protect has capped, which `protect --off` could no longer
   find (#145)
-- `netcap -h` said set changes only the persistent settings. It now says what set has always done: it changes the
-  default, and a cap in effect follows the new values at once; set never turns a cap on or off (#144)
 
 ## [0.16.0] - 2026-11-09
 

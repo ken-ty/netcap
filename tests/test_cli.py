@@ -715,6 +715,7 @@ class CLI(unittest.TestCase):
         self.hosts("on", "off", profiles="p  on=1/1\n")
         for args in (["on", "on", "--up", "2"], ["on", "on", "--up", "0", "--down", "1"], ["on", "on", "--for", "30s"],
                      ["set", "on"], ["set", "on", "--up", "1"], ["on", "on", "2", "2"], ["set", "on", "2", "2"],
+                     ["on", "on", "--save"], ["on", "on", "--save", "--for", "30m"],
                      ["protect", "--up", "2", "--down", "2"], ["protect", "all"], ["protect", "on", "--load", "99"], ["protect", "on", "--up", "2"],
                      ["protect", "on", "--up", "x", "--down", "1"], ["check", "on", "--bytes", "0"],
                      ["uninstall", "all"], ["rename", "on", "x y"], ["rename", "on", "all"], ["install", "a b"],
@@ -1080,6 +1081,25 @@ class CLI(unittest.TestCase):
         self.assertIn("to undo: netcap off off", self.netcap("on", "off").stdout)
         self.assertNotIn("to undo", self.netcap("on", "off", "--json").stdout)
         self.assertNotIn("to undo", self.netcap("off", "off").stdout)
+
+    # README: Usage. on --save sets the default, then caps (as git pull does fetch and merge); a device that refuses
+    # the set is not capped. set alone reads back the settings, and says a cap in effect stays as it is
+    def test_on_save_sets_then_caps_and_set_alone_leaves_the_cap(self):
+        self.hosts("off", "denied")
+        p = self.netcap("on", "off", "--up", "2", "--down", "3", "--save")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        log = self.log.read_text()
+        self.assertLess(log.index("netcap-agent set 2 3"), log.index("netcap-agent on 2 3"), log)
+        self.log.write_text("")
+        self.assertEqual(self.netcap("on", "denied", "--up", "2", "--down", "3", "--save").returncode, 1)
+        self.assertIn("netcap-agent set 2 3", self.log.read_text())
+        self.assertNotIn("netcap-agent on", self.log.read_text())
+        self.log.write_text("")
+        p = self.netcap("set", "off", "--up", "4", "--down", "5")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotIn("netcap-agent on", self.log.read_text())
+        self.assertIn("netcap-agent get", self.log.read_text())
+        self.assertIn("a cap in effect keeps its values. To use the new default now: netcap on off", p.stdout + p.stderr)
 
     # docs/configuration.md: OS is mac / linux / win. docs/host-setup.md: where the Linux agent lives
     def test_linux_host(self):
