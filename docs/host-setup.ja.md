@@ -170,7 +170,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/netcap -C netcap@<この機械> -N ""
 操作される Mac の `~/.ssh/authorized_keys` に 1 行 (公開鍵は `~/.ssh/netcap.pub`):
 
 ```text
-restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow 'status get check on off set'" ssh-ed25519 AAAA… netcap@<この機械>
+restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow full" ssh-ed25519 AAAA… netcap@<この機械>
 ```
 
 操作される Linux では、agent のパスを `/usr/libexec/netcap/netcap-agent` にする。
@@ -178,11 +178,14 @@ restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow 'status ge
 操作される Windows では、管理者の鍵なら `C:\ProgramData\ssh\administrators_authorized_keys` に:
 
 ```text
-restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow 'status get check on off set unload-driver'" ssh-ed25519 AAAA… netcap@<この機械>
+restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow full" ssh-ed25519 AAAA… netcap@<この機械>
 ```
 
-`unload-driver` は低レベルの動詞 ([operations.ja.md](operations.ja.md#低レベルのコマンド))。拒むなら外しておく。
-`netcap install` は、それができる前に netcap が書いた行には足し、手で変えた行はそのままにする。
+`--allow` には役割を書き、どの動詞を許すかは端末の agent が知っている。`full` はすべての動詞、`read` は
+`status get check` だけ。後の版で増えた動詞は agent と一緒に届くので、鍵の行は変えなくてよい。
+一部の動詞だけを許すなら、役割の代わりに動詞を並べる: `--allow 'status get check on off'`。Windows の `full` は
+低レベルの動詞 `unload-driver` ([operations.ja.md](operations.ja.md#低レベルのコマンド)) も含む。拒むなら残りの動詞を
+並べる。`netcap install` は、古い netcap が動詞を並べて書いた行を役割の行に置き換え、手で変えた行はそのままにする。
 
 `hosts` の経路には、ふだん使っている ssh の Host を書く。`~/.ssh/netcap` があれば netcap はその鍵だけを差し出す
 (`IdentitiesOnly=yes`) ので、上の行がある端末では agent しか動かない。これが無いと ssh は ssh-agent の鍵を先に差し出し、
@@ -191,7 +194,7 @@ restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\Program
 接続の共有も切る (`ControlPath=none`)。自分のログインで張った `ControlMaster` の接続に相乗りしても、
 forced command を素通りするため。
 
-- `--allow` に並べた動詞しか通らない。読むだけにしたい端末は `'status get check'` にする
+- `--allow` が許す動詞しか通らない。読むだけにしたい端末は `read` にする
 - `restrict` でシェル・pty・転送を切る。agent は引数を空白で区切るだけで、シェルとして解釈しない
 - Windows には sudoers に当たる二段目が無く、forced command が唯一の関門になる
 - `netcap doctor` は ssh で届く各端末のファイルを読み、この機械の鍵の行に `restrict` か forced command が欠けていれば

@@ -31,8 +31,8 @@ netcap の動詞を実行できる。** 自分だけが読める状態に保ち 
 
 ### netcap の鍵が漏れたときにできること
 
-鍵は各端末で agent に固定されている (`restrict,command="… netcap-agent --allow '…'"`) ので、
-`--allow` にある動詞しか動かない。シェルも pty も転送も無い。既定の動詞なら、鍵を持つ者は次ができる。
+鍵は各端末で agent に固定されている (`restrict,command="… netcap-agent --allow full"`) ので、
+`--allow` が許す動詞しか動かない。シェルも pty も転送も無い。`full` なら、鍵を持つ者は次ができる。
 
 - 各端末の状態と設定を読む (`status`、`get`)、測定する (`check`)。`check --bytes N` は測定で転送する量を決め、
   agent は 100 MB を超える量を拒む (`N` は 1 から 100000000)
@@ -46,7 +46,7 @@ netcap の動詞を実行できる。** 自分だけが読める状態に保ち 
 
 | OS | 1 つ目の関門 | 2 つ目の関門 |
 | --- | --- | --- |
-| macOS、Linux | forced command: `--allow` の動詞だけ、引数は数値だけ (ほかに通すのは `on` の末尾の `--for <秒>` と、`check` の 1 から 100000000 の `--bytes`) | sudoers: shaper の決まった動詞だけをパスワードなしで |
+| macOS、Linux | forced command: `--allow` が許す動詞だけ、引数は数値だけ (ほかに通すのは `on` の末尾の `--for <秒>` と、`check` の 1 から 100000000 の `--bytes`) | sudoers: shaper の決まった動詞だけをパスワードなしで |
 | Windows | forced command (検査は同じ) | 無し。管理者の ssh セッションは昇格して動く |
 
 Windows では forced command が唯一の関門なので、`restrict,command="…"` の無い netcap の鍵の行を手で足すと、
@@ -58,10 +58,10 @@ shaper は設定を数値として読み、スクリプトとしては実行し�
 
 ### Windows の下りを絞るのはカーネルドライバ
 
-サードパーティのカーネルドライバ WinDivert 2.2.2 が Windows の端末に入るのは、同意したときだけ: 端末から打った
-`netcap on` の問いに `y`、`netcap on --yes`、または `netcap install <名前> --with-download`。netcap の鍵が漏れても入れられ
-ない。入れるのは forced command ではなく、あなた自身の ssh ログインを通すため。`netcap install <名前> --without-download`
-は外して、問いもやめる。なぜこれを選び、何を受け入れたか:
+サードパーティのカーネルドライバ WinDivert 2.2.2 が Windows の端末に入るのは、入れると決めたときだけ:
+`netcap install <名前> --with-download`。`netcap on` は入れない。netcap の鍵が漏れても入れられない。入れるのは
+forced command ではなく、あなた自身の ssh ログインを通すため。`netcap install <名前> --without-download` は外して、on が
+端末の名前を出すのもやめる。なぜこれを選び、何を受け入れたか:
 [docs/adr/0001-cap-download-on-windows.ja.md](docs/adr/0001-cap-download-on-windows.ja.md)。
 
 - netcap は同梱しない。インストーラが GitHub から公式のリリース zip を HTTPS で取ってきて、SHA-256 が `win/install.ps1` に
