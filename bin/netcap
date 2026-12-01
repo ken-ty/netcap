@@ -97,8 +97,9 @@ SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveI
 # The key netcap install registers on devices, pinned there to the agent (forced command).
 # Once it exists, it is the only key offered (IdentitiesOnly=yes), so a device needs it registered
 KEY = Path.home() / ".ssh" / "netcap"
+# The verbs an older netcap spelled out in key lines (old_key_lines). The agent now knows them itself; Windows
+# also allows unload-driver, a low-level verb (netcap help --all)
 VERBS = "status get check on off set"
-# Windows also allows unload-driver, a low-level verb (netcap help --all)
 WIN_VERBS = VERBS + " unload-driver"
 # check does not return until the transfer ends. Capped at 1 Mbit/s, 1MB takes almost 10 seconds
 TIMEOUT = {"check": 180}
@@ -519,7 +520,7 @@ def offer_windivert(hosts, yes):
             print(_("could not install WinDivert on {host} (see above); capping its upload only").format(host=host),
                   file=sys.stderr)
             continue
-        # As netcap install does: a key line netcap wrote before unload-driver existed gets the new verb
+        # As netcap install does: a key line an older netcap wrote gets the role line
         if dest:
             try:
                 authorize(dest, "win")
@@ -1063,17 +1064,30 @@ def ensure_key():
     return pub, pub.split()[1]
 
 
-def key_line(os_, pub):
-    """The authorized_keys line that pins the netcap key to the agent (docs/host-setup.md)."""
+def key_line(os_, pub, allow="full"):
+    """The authorized_keys line that pins the netcap key to the agent (docs/host-setup.md). It names a role, not the
+    verbs: the agent knows what full allows, so a verb added later needs no new line."""
     if os_ == "win":
         agent = f"powershell -NoProfile -ExecutionPolicy Bypass -File {WIN_AGENT}"
     else:
         agent = MAC_AGENT if os_ == "mac" else LINUX_AGENT
-    return f"restrict,command=\"{agent} --allow '{WIN_VERBS if os_ == "win" else VERBS}'\" {pub}"
+    return f"restrict,command=\"{agent} --allow {allow}\" {pub}"
 
 
-# Append the line unless the key is already there. Keep the file's last line intact
+def old_key_lines(os_, pub):
+    """The lines an older netcap wrote, with the verbs spelled out. install puts the role line in their place;
+    a line someone narrowed or changed by hand stays as it is."""
+    return [key_line(os_, pub, f"'{v}'") for v in ([VERBS, WIN_VERBS] if os_ == "win" else [VERBS])]
+
+
+# Drop a line an older netcap wrote, then append the line unless the key is already there. Keep the file's last
+# line intact
 UNIX_AUTHORIZE = """umask 077; mkdir -p ~/.ssh; f=~/.ssh/authorized_keys; touch "$f"
+while IFS= read -r old; do
+  if grep -qxF -- "$old" "$f"; then grep -vxF -- "$old" "$f" > "$f.netcap" || true; cat "$f.netcap" > "$f"; rm -f "$f.netcap"; fi
+done <<'NETCAP_OLD'
+{olds}
+NETCAP_OLD
 grep -qF '{blob}' "$f" && exit 0
 if [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ]; then echo >> "$f"; fi
 cat >> "$f" <<'NETCAP_EOF'
@@ -1087,12 +1101,14 @@ cat "$f.netcap" > "$f"; rm -f "$f.netcap"
 # sshd reads this file for administrators and silently ignores it if it is UTF-16 or writable by others,
 # so write UTF-8 and give a new file the ACL sshd wants (SYSTEM and Administrators only)
 WIN_KEYS = r"$f = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'" + "\n"
-# A line this controller wrote before unload-driver existed allows the old verbs: give it the new ones. A line someone
-# narrowed or changed by hand stays as it is
+# A line an older netcap wrote spells out the verbs: put the role line in its place. A line someone narrowed or
+# changed by hand stays as it is
 WIN_AUTHORIZE = WIN_KEYS + """$new = -not (Test-Path $f)
 if (-not $new) {{
   $text = [IO.File]::ReadAllText($f)
-  if ($text.Contains({old})) {{ [IO.File]::WriteAllText($f, $text.Replace({old}, {line})); exit 0 }}
+  foreach ($old in @({olds})) {{
+    if ($text.Contains($old)) {{ [IO.File]::WriteAllText($f, $text.Replace($old, {line})); exit 0 }}
+  }}
   if ($text.Contains({blob})) {{ exit 0 }}
 }}
 if (-not $new) {{ $b = [IO.File]::ReadAllBytes($f); if ($b.Length -gt 0 -and $b[-1] -ne 10) {{ [IO.File]::AppendAllText($f, "`r`n") }} }}
@@ -1106,12 +1122,12 @@ WIN_UNAUTHORIZE = WIN_KEYS + """if (-not (Test-Path $f)) { exit 0 }
 
 def authorize(dest, os_):
     pub, blob = ensure_key()
-    line = key_line(os_, pub)
+    line, olds = key_line(os_, pub), old_key_lines(os_, pub)
     if os_ == "win":
-        old = line.replace(f"'{WIN_VERBS}'", f"'{VERBS}'")
-        p = powershell(dest, WIN_AUTHORIZE.format(blob=ps_quote(blob), line=ps_quote(line), old=ps_quote(old)))
+        p = powershell(dest, WIN_AUTHORIZE.format(blob=ps_quote(blob), line=ps_quote(line),
+                                                  olds=", ".join(map(ps_quote, olds))))
     else:
-        p = ssh_plain(dest, "sh -s", input=UNIX_AUTHORIZE.format(blob=blob, line=line).encode())
+        p = ssh_plain(dest, "sh -s", input=UNIX_AUTHORIZE.format(blob=blob, line=line, olds="\n".join(olds)).encode())
     if p.returncode != 0:
         sys.exit(_("could not register the netcap key on {dest}: {err}").format(dest=dest, err=p.err))
 

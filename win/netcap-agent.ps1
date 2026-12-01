@@ -1,8 +1,10 @@
 ﻿# netcap-agent.ps1 — the entry point netcap calls on a Windows device. Also works as-is as an ssh forced command
 #
 #   netcap-agent.ps1 <verb> [args...]           directly
-#   netcap-agent.ps1 --allow '<verb> <verb> …'  as a forced command. The requested command
+#   netcap-agent.ps1 --allow full|read          as a forced command. The requested command
 #                                               arrives in $env:SSH_ORIGINAL_COMMAND
+#   netcap-agent.ps1 --allow '<verb> <verb> …'  the same, with the verbs spelled out (a line narrowed by hand,
+#                                               or one an older netcap wrote)
 #
 # verbs: status get check on off set (same as the mac netcap-agent), and unload-driver (Windows only: a low-level verb
 # that unloads the WinDivert driver now; netshape.ps1 refuses it while anything uses the driver)
@@ -10,7 +12,10 @@
 # The side being controlled decides what is allowed. For an Administrator key, one line in
 # C:\ProgramData\ssh\administrators_authorized_keys limits what that key may ask for:
 #
-#   restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow 'status get check'" ssh-ed25519 AAAA… netcap@laptop
+#   restrict,command="powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\netcap\netcap-agent.ps1 --allow read" ssh-ed25519 AAAA… netcap@laptop
+#
+# full allows every verb of this agent, read only status get check. The line names a role and this agent knows its
+# verbs, so a verb added later needs a new agent (netcap install) but no new key line.
 #
 # On Windows an Administrator's ssh session runs elevated. There is no second layer like sudoers on mac,
 # so this is the only gate. That is why pinning it with a forced command matters even more than on mac.
@@ -18,6 +23,7 @@ $ErrorActionPreference = 'Stop'
 
 $Dir = 'C:\ProgramData\netcap'
 $Verbs = 'status', 'get', 'check', 'on', 'off', 'set', 'unload-driver'
+$ReadVerbs = 'status', 'get', 'check'
 # netcap install writes the CLI's version here, so get can report which agent is installed
 $Version = '@VERSION@'
 if ($Version.StartsWith('@')) { $Version = 'unknown' }
@@ -30,11 +36,13 @@ function Deny([string]$m) {
 $words = @($args)
 $allowed = $Verbs
 if ($words.Count -ge 1 -and $words[0] -eq '--allow') {
-  if ($words.Count -lt 2) { Deny "usage: netcap-agent.ps1 --allow '<verb> …'" }
+  if ($words.Count -lt 2) { Deny "usage: netcap-agent.ps1 --allow full|read|'<verb> …'" }
   # sshd runs this line through its default shell. PowerShell passes '<verb> …' as one word, but cmd.exe (the default
   # unless DefaultShell is set) does not group '…', so the verbs arrive as several words with the quotes on them (#57)
   $allowed = @((($words | Select-Object -Skip 1) -join ' ') -split '\s+' |
                ForEach-Object { $_.Trim("'", '"') } | Where-Object { $_ })
+  if ($allowed.Count -eq 1 -and $allowed[0] -eq 'full') { $allowed = $Verbs }
+  elseif ($allowed.Count -eq 1 -and $allowed[0] -eq 'read') { $allowed = $ReadVerbs }
   $orig = $env:SSH_ORIGINAL_COMMAND
   if (-not $orig) { Deny "call with a command (allowed verbs: $($allowed -join ' '))" }
   # The requested command is only split on whitespace. Quotes and expressions are not interpreted

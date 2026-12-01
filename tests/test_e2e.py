@@ -436,6 +436,19 @@ class E2E(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("netcap-agent: not allowed for this key: on", p.stderr)
 
+    # docs/host-setup.md: netcap writes a role into the key line, and the agent knows its verbs
+    def test_27_allow_roles(self):
+        for role, cmd, ok in (("full", "status", True), ("read", "status", True), ("read", "on", False),
+                              ("read", "set 2 3", False), ("full", "frobnicate", False)):
+            with self.subTest(role=role, cmd=cmd):
+                p = agent("--allow", role, env={**os.environ, "SSH_ORIGINAL_COMMAND": f"{AGENT} {cmd}"})
+                if ok:
+                    self.assertEqual(p.returncode, 0, p.stderr)
+                    self.assertTrue(p.stdout.startswith("netshape "), p.stdout)
+                else:
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertRegex(p.stderr, r"^netcap-agent: (not allowed for this key|unknown verb)")
+
     # on takes --for <seconds> only at its end, and no other verb takes it (#29)
     def test_25_for_args(self):
         for cmd in ("on --for abc", "on --for 1800 2 3", "on 2 3 --for 1 --for 2", "off --for 60", "on --for 0"):

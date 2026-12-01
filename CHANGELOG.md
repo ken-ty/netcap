@@ -21,6 +21,12 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   does in profiles. It also renames the protected device there (#145)
 - `netcap uninstall` still refuses a device protect has capped, and now points at `netcap protect --off <host>`, so
   protect goes on for the others (#145)
+- The netcap key line on each device names a role (`--allow full`) instead of spelling out the verbs, and the agent
+  knows which verbs the role allows. A verb added later then needs a new agent but no new key line. `netcap install`
+  replaces a line an older netcap wrote; a line narrowed by hand stays as it is, and `--allow read` allows
+  `status get check` only. A line an older netcap wrote keeps working until then. If another controller with an
+  older netcap installs its agent on the same device, that agent refuses the role line: run `netcap install <host>`
+  from this one again
 
 ### Fixed
 

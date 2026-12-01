@@ -113,37 +113,39 @@ class OverSsh(unittest.TestCase):
         return p.stdout
 
     def allow_list(self, replace=None):
-        """The --allow of the netcap key's line on a Windows device; with replace=(old, new), change it first"""
+        """The --allow of the netcap key's line on a Windows device (a role, or 'verbs'); with replace=(old, new),
+        change it first"""
         f = "$f = Join-Path $env:ProgramData 'ssh\\administrators_authorized_keys'\n"
         if replace:
             q = lambda t: "'" + t.replace("'", "''") + "'"
             self.own_ps(f + f"[IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).Replace({q(replace[0])}, {q(replace[1])}))")
         blob = KEY.with_suffix(".pub").read_text().split()[1]
         line = next(l for l in self.own_ps(f + "[IO.File]::ReadAllText($f)").splitlines() if blob in l)
-        return line.split("--allow '")[1].split("'")[0]
+        return line.split("--allow ")[1].split('"')[0]
 
-    # #108: unload-driver goes through the forced command on Windows. A key line netcap wrote before unload-driver
-    # existed gets it at the next install; a line narrowed by hand keeps what it allows
+    # #108: unload-driver goes through the forced command on Windows. The key line names the role full, which allows
+    # it; a line an older netcap wrote with the verbs spelled out gets the role at the next install; a line narrowed
+    # by hand keeps what it allows
     def test_04_unload_driver_and_the_key_line(self):
         if self.os_() != "win":
             self.skipTest("unload-driver is Windows only")
-        full, old = "status get check on off set unload-driver", "status get check on off set"
-        self.assertEqual(self.allow_list(), full)
+        old = "'status get check on off set'"
+        self.assertEqual(self.allow_list(), "full")
         r = json.loads(self.netcap("unload-driver", "dev", "--json"))[0]
         self.assertEqual((r["reach"], r["driver"]), ("ok", "unloaded"), r)
         try:
-            self.assertEqual(self.allow_list((f"'{full}'", f"'{old}'")), old)
+            self.assertEqual(self.allow_list(("--allow full", f"--allow {old}")), old)
             p = subprocess.run([sys.executable, str(ROOT / "bin" / "netcap"), "install", "dev"], env=self.env)
             self.assertEqual(p.returncode, 0)
-            self.assertEqual(self.allow_list(), full)
-            self.assertEqual(self.allow_list((f"'{full}'", "'status get'")), "status get")
+            self.assertEqual(self.allow_list(), "full")
+            self.assertEqual(self.allow_list(("--allow full", "--allow 'status get'")), "'status get'")
             p = subprocess.run([sys.executable, str(ROOT / "bin" / "netcap"), "install", "dev"], env=self.env)
             self.assertEqual(p.returncode, 0)
-            self.assertEqual(self.allow_list(), "status get")
+            self.assertEqual(self.allow_list(), "'status get'")
             out = self.netcap("unload-driver", "dev", rc=1)
             self.assertIn("does not allow unload-driver", out)
         finally:
-            self.allow_list(("'status get'", f"'{full}'"))
+            self.allow_list(("--allow 'status get'", "--allow full"))
 
     def test_99_uninstall(self):
         os_ = self.os_()
