@@ -2,15 +2,19 @@
 # netcap-agent — the entry point netcap calls on the device. Also used as-is as an ssh forced command
 #
 #   netcap-agent <verb> [args...]              directly (as this machine's login user)
-#   netcap-agent --allow "<verb> <verb> …"     as a forced command. The requested command
+#   netcap-agent --allow full|read             as a forced command. The requested command
 #                                              arrives in $SSH_ORIGINAL_COMMAND
+#   netcap-agent --allow "<verb> <verb> …"     the same, with the verbs spelled out (a line narrowed by hand,
+#                                              or one an older netcap wrote)
 #
 # verbs: status get check on off set. on may end with --for <seconds>: the device lifts the cap by itself then
 #
 # The controlled side decides what is allowed. One authorized_keys line limits what that key may request:
 #
-#   restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow 'status get check'" ssh-ed25519 AAAA… netcap@laptop
+#   restrict,command="/Library/PrivilegedHelperTools/netcap-agent --allow read" ssh-ed25519 AAAA… netcap@laptop
 #
+# full allows every verb of this agent, read only status get check. The line names a role and this agent knows its
+# verbs, so a verb added later needs a new agent (netcap install) but no new key line.
 # A device set up like this can be read by netcap but its cap cannot be lifted. Even over ssh with that key,
 # nothing but the listed verbs runs (no shell either; restrict disables pty and forwarding).
 #
@@ -27,6 +31,7 @@ esac
 NETSHAPE=$DIR/netcap-netshape
 CHECK=$DIR/netcap-check
 VERBS="status get check on off set"
+READ_VERBS="status get check"
 # netcap install writes the CLI's version here, so get can report which agent is installed
 VERSION="@VERSION@"
 case "$VERSION" in @*) VERSION=unknown ;; esac
@@ -38,8 +43,12 @@ deny() {
 
 allowed=$VERBS
 if [ "${1:-}" = --allow ]; then
-  [ $# -eq 2 ] || deny "usage: netcap-agent --allow \"<verb> …\""
-  allowed=$2
+  [ $# -eq 2 ] || deny "usage: netcap-agent --allow full|read|\"<verb> …\""
+  case $2 in
+    full) allowed=$VERBS ;;
+    read) allowed=$READ_VERBS ;;
+    *) allowed=$2 ;;
+  esac
   [ -n "${SSH_ORIGINAL_COMMAND:-}" ] || deny "call with a command (allowed verbs: $allowed)"
   # Split the request on whitespace only. No globbing, no quote handling
   set -f

@@ -1153,7 +1153,7 @@ class CLI(unittest.TestCase):
         self.assertIn("scp -q -r", log)
         self.assertIn("sudo bash /tmp/netcap.abc123/mac/install.sh --boot off", log)
         pub = (self.tmp / "home" / ".ssh" / "netcap.pub").read_text().strip()
-        want = f"restrict,command=\"/Library/PrivilegedHelperTools/netcap-agent --allow 'status get check on off set'\" {pub}"
+        want = f"restrict,command=\"/Library/PrivilegedHelperTools/netcap-agent --allow full\" {pub}"
         self.assertEqual(self.remote_keys(), [want])
         # Running it again (an update) neither duplicates the key nor the hosts line
         self.assertEqual(self.netcap("install", "box", env=env).returncode, 0)
@@ -1164,6 +1164,21 @@ class CLI(unittest.TestCase):
         self.assertIn("/mac/uninstall.sh --user", self.log.read_text())
         self.assertEqual(self.remote_keys(), [])
         self.assertNotIn("box", (self.conf / "hosts").read_text())
+
+    # docs/host-setup.md: the key line names a role. install puts it in place of a line an older netcap wrote with the
+    # verbs spelled out, and leaves a line narrowed by hand as it is
+    def test_install_replaces_an_old_key_line_and_keeps_one_narrowed_by_hand(self):
+        env = self.install_env()
+        self.assertEqual(self.netcap("install", "box", "--ssh", "h-new", env=env).returncode, 0)
+        pub = (self.tmp / "home" / ".ssh" / "netcap.pub").read_text().strip()
+        agent = "/Library/PrivilegedHelperTools/netcap-agent"
+        keys = self.tmp / "remote" / ".ssh" / "authorized_keys"
+        mine = "ssh-ed25519 AAAAmine me@laptop"
+        for allow, after in (("'status get check on off set'", "full"), ("'status get'", "'status get'")):
+            with self.subTest(allow=allow):
+                keys.write_text(f"{mine}\nrestrict,command=\"{agent} --allow {allow}\" {pub}\n")
+                self.assertEqual(self.netcap("install", "box", env=env).returncode, 0)
+                self.assertEqual(self.remote_keys(), [mine, f"restrict,command=\"{agent} --allow {after}\" {pub}"])
 
     # docs/operations.md: More than one controller. uninstall from one controller leaves the others working (#31)
     def test_uninstall_keeps_the_agent_for_other_controllers(self):
