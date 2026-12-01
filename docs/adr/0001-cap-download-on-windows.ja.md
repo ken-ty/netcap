@@ -45,13 +45,14 @@ Windows Packet Filter のほうが保守はされているが、その圧力が�
 
 ## 決めたこと
 
-- **必要になったときに、確認してから入れる** (2026-10-09、最初の CI のあとに決めた): 答えなしに WinDivert を入れるものは無い。
-  端末から打った `netcap on` は、まだ決めていない Windows の機器について、入れる前に聞く:
-  「<host> の下りを絞るには WinDivert (サードパーティのカーネルドライバ、LGPL) が要る。今入れる? [y/N]」。`--yes` と
-  `netcap install <name> --with-download` は聞かずに入れる。端末が無いとき、`--json` や `-q` のとき、多くの機器に触る
-  `use` と `protect` では何も聞かず、これまでどおり上りだけ絞って機器の名前を出す。ARM64 の Windows は断る
+- **入れるのは install だけ。選んだときだけ** (2026-10-09 に決め、2026-12-01 に変えた): はっきり選ばないかぎり
+  WinDivert を入れるものは無く、入れるのは `netcap install <name> --with-download` だけ。`on`・`use`・`protect` は入れない。
+  まだ決めていない機器は上りだけ絞り、そのコマンドを添えて機器の名前を出す。ARM64 の Windows は断る。
+  2026-12-01 までは、端末から打った `netcap on` が入れる前に聞き (「今入れる? [y/N]」)、`on --yes` は聞かずに入れていた。
+  上限をかけるだけの `on` が、カーネルドライバの導入と機器の鍵の行の書き換えまでしていたことになる。結合度の見直しで
+  これを外し、入れることは `install` に任せた
 - **前もって断る**: `netcap install <name> --without-download` は WinDivert を外し、断ったことを機器に記録する
-  (`download.declined`)。どの管理する側からも同じ答えが見え、`on` は聞かなくなる。`--with-download` で消える。
+  (`download.declined`)。どの管理する側からも同じ答えが見え、`on` は機器の名前を出さなくなる。`--with-download` で消える。
   `netcap get` に選択が出る。どちらのフラグも付けない install は選択を変えない
 - **配らずに取ってくる**: インストーラが公式の 2.2.2 リリースを HTTPS で取ってきて、SHA-256 が固定した値と一致しなければ
   断る。中から x64 の `WinDivert.dll`、`WinDivert64.sys`、`LICENSE` だけを `C:\ProgramData\netcap\windivert` に置き、

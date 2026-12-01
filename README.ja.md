@@ -117,7 +117,7 @@ netcap protect --off                              # 各端末を元の状態に�
 | 役割 | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | 操作する側 (CLI) | ✅ | ✅ | ✅ |
-| 操作される側 | ✅ 上り・下り (pf + dummynet) | ✅ 上り・下り (tc) | ⚠️ 上り (NetQosPolicy)。下りは WinDivert で。`netcap on` が入れるか聞く (x64。ARM64 は非対応、[#111](https://github.com/ken-ty/netcap/issues/111)) |
+| 操作される側 | ✅ 上り・下り (pf + dummynet) | ✅ 上り・下り (tc) | ⚠️ 上り (NetQosPolicy)。下りは WinDivert で。`netcap install --with-download` で入る (x64。ARM64 は非対応、[#111](https://github.com/ken-ty/netcap/issues/111)) |
 
 機能ごとの一覧は [docs/platforms.ja.md](docs/platforms.ja.md)。
 
@@ -134,7 +134,7 @@ netcap protect --off                              # 各端末を元の状態に�
 ```text
 netcap status [<host>|all] [--json]         実際にかかっている上限を読む
 netcap get    [<host>|all] [--json]         設定 (既定値・起動時の挙動) を読む
-netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]  上限をかける (flag は今回だけ。--save で既定値にもする。--for はその時間で外れる。--yes は下記)
+netcap on     <host>|all [--up N --down N [--save]] [--for 30m]  上限をかける (flag は今回だけ。--save で既定値にもする。--for はその時間で外れる)
 netcap off    <host>|all                    上限を外す (boot=on なら再起動で既定の上限がかかり直す)
 netcap set    <host>|all --up N --down N    既定を書き換える (かかっている上限は次の on まで今の値のまま)
 netcap check  [<host>|all] [--bytes N] [--json]  実測 (curl の上下 + ping。--bytes: 転送する量。100 MB まで)
@@ -161,9 +161,9 @@ netcap --version                            -V、netcap version でも可
 
 値は Mbit/s で、小数も使える。`0` はエラー (何も変わらない)。上限を外すなら `off`。
 
-Windows の端末が下りを絞るには、サードパーティのカーネルドライバ WinDivert が要る。端末から `netcap on` を打つと、
-入れる前に聞く。`--yes` なら聞かずに入れ、`netcap install <name> --without-download` でその端末には聞かなくなる。
-それ以外 (`use`、`protect`、スクリプト) では上りだけ絞り、どの端末がそうかを言う。
+Windows の端末が下りを絞るには、サードパーティのカーネルドライバ WinDivert が要り、`netcap install <name>
+--with-download` で入る。無ければ `netcap on`・`use`・`protect` は上りだけ絞り、どの端末がそうかを言う。
+`netcap install <name> --without-download` で、その端末については言わなくなる。
 理由: [docs/adr/0001-cap-download-on-windows.ja.md](docs/adr/0001-cap-download-on-windows.ja.md)。
 再起動・電源断・管理する側が複数あるときの挙動は [docs/operations.ja.md](docs/operations.ja.md)。
 
