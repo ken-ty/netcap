@@ -19,7 +19,8 @@
                                               cap every other device; show <host>'s check before and after.
                                               --load: the others load the line meanwhile, and the result says
                                               whether latency improved. --for: as for on
-  netcap protect --off                        put each device back as it was
+  netcap protect --off [<host>]               put each device back as it was (<host>: only that one; protect
+                                              goes on for the rest)
   netcap protect [--json]                     show whether protect is in effect, on which device, and until when
   netcap install [<name>] [--ssh DEST] [--boot on|off] [--with-download|--without-download]
                                               install the agent on a device and register it. --boot on
@@ -737,12 +738,30 @@ def already_protecting(saved):
 
 
 def refuse_while_protecting(name):
-    """rename and uninstall would leave protect --off unable to find a device it has to put back."""
+    """uninstall would leave protect --off unable to find a device it has to put back. It points at
+    protect --off <name>, which puts back only that device, so protect goes on for the rest"""
     path = STATE_DIR / "protect.json"
     saved = read_state(path)
     if saved and name in saved["before"]:
-        sys.exit(_("netcap protect capped {name} and has to put it back ({path}). First: netcap protect --off")
+        sys.exit(_("netcap protect capped {name} and has to put it back ({path}). First: netcap protect --off {name}")
                  .format(name=name, path=path))
+
+
+def rename_in_protect(old, new):
+    """rename: what protect has to put back follows the new name, as profiles do. Read before anything is renamed,
+    so that a state netcap cannot read stops here; returns the write to run after hosts and profiles."""
+    path = STATE_DIR / "protect.json"
+    saved = read_state(path)
+    if not saved or (old != saved["protected"] and old not in saved["before"]):
+        return None
+    if new == saved["protected"] or new in saved["before"]:  # a name protect kept after it left hosts
+        sys.exit(_("netcap protect still has {name} to put back ({path}). First: netcap protect --off")
+                 .format(name=new, path=path))
+
+    def follow():
+        ren = {k: {new if h == old else h: v for h, v in saved[k].items()} for k in ("before", "applied", "until")}
+        write_state(path, {**saved, **ren, "protected": new if saved["protected"] == old else saved["protected"]})
+    return follow
 
 
 def cmd_protect(a):
@@ -864,6 +883,15 @@ def protect_off(path, saved, a):
         if a.json:
             print("[]")
         return OK
+    # protect --off <host> puts back only that device; naming the protected device (or all) ends protect, as no host does
+    only = None if a.host in (None, "all", saved["protected"]) else a.host
+    if only is not None and only not in saved["before"]:
+        notice(_("protect did not cap {host}; nothing to undo").format(host=only))
+        if a.json:
+            print("[]")
+        return OK
+    again = "netcap protect --off" + (f" {only}" if only else "")
+    names = [only] if only else list(saved["before"])
     until = saved["until"]
     # protect --for: each device lifts protect's cap by itself at this deadline. A timer on the device may be protect's
     timed = "applied_until" in saved
@@ -877,8 +905,8 @@ def protect_off(path, saved, a):
         # The device takes 60 s at least. Past or this close to the deadline, it would have lifted the cap by now
         return (saved["before"][h], seconds) if seconds >= 60 else ("off", None)
 
-    missing = [h for h in saved["before"] if h not in HOSTS]  # renamed or removed by hand since
-    hosts = [h for h in ORDER if h in saved["before"]]
+    missing = [h for h in names if h not in HOSTS]  # renamed or removed by hand since
+    hosts = [h for h in ORDER if h in names]
     now = {r["host"]: r for r in fan_out(hosts, "status")} if hosts else {}
     restore, unreachable = [], []
     for h in hosts:
@@ -915,7 +943,7 @@ def protect_off(path, saved, a):
     rows = [shown[h] for h in ORDER if h in shown]
     if rows or a.json:
         emit(rows, STATUS_COLS, a.json, a.verbose)
-    keep = [h for h in saved["before"] if h in (*missing, *unreachable, *failed)]
+    keep = [h for h in saved["before"] if h in (*missing, *unreachable, *failed) or h not in names]
     if keep:
         write_state(path, {**saved, "before": {h: saved["before"][h] for h in keep},
                            "applied": {h: v for h, v in saved["applied"].items() if h in keep},
@@ -924,13 +952,13 @@ def protect_off(path, saved, a):
         path.unlink(missing_ok=True)
     if missing:
         print(_("{hosts} not in hosts any more, so not put back; kept in {path}. Put the name back in hosts, then run "
-                "netcap protect --off again").format(hosts=", ".join(missing), path=path), file=sys.stderr)
+                "{command} again").format(hosts=", ".join(missing), path=path, command=again), file=sys.stderr)
     if unreachable:
-        print(_("could not reach {hosts}; run netcap protect --off again when they are back")
-              .format(hosts=", ".join(unreachable)), file=sys.stderr)
+        print(_("could not reach {hosts}; run {command} again when they are back")
+              .format(hosts=", ".join(unreachable), command=again), file=sys.stderr)
     if failed:
-        print(_("could not put {hosts} back (see the note); run netcap protect --off again once that is fixed")
-              .format(hosts=", ".join(failed)), file=sys.stderr)
+        print(_("could not put {hosts} back (see the note); run {command} again once that is fixed")
+              .format(hosts=", ".join(failed), command=again), file=sys.stderr)
     return FAIL if missing else rc_of([shown[h] for h in (*unreachable, *failed)])
 
 
@@ -1291,13 +1319,16 @@ def cmd_rename(a):
     load_hosts()
     if a.old not in HOSTS:
         sys.exit(_("unknown host: {host} (one of {names})").format(host=a.old, names=host_names()))
-    refuse_while_protecting(a.old)
     if a.new in HOSTS:
         sys.exit(_("{name} is already in hosts").format(name=a.new))
+    follow = rename_in_protect(a.old, a.new)
     old = re.escape(a.old)
     edit_config("hosts", lambda c: re.sub(rf"^(\s*){old}(?=\s)", lambda m: m.group(1) + a.new, c))
     edit_config("profiles", lambda c: re.sub(rf"(?<=\s){old}=", a.new + "=", c))
     say(_("renamed {old} to {new} in hosts and profiles").format(old=a.old, new=a.new))
+    if follow:
+        follow()
+        say(_("and in what netcap protect has to put back"))
     return 0
 
 
@@ -1510,6 +1541,11 @@ def cmd_import(a):
     if existing and not a.replace:
         sys.exit(_("{paths} already exist. To overwrite them (a .bak copy is kept): netcap import {file} --replace")
                  .format(paths=", ".join(map(str, existing)), file=a.file))
+    saved = read_state(STATE_DIR / "protect.json")
+    gone = [h for h in (saved["before"] if saved else ()) if h not in {n for n, _o, _r in hosts}]
+    if gone:  # protect --off could no longer find them
+        sys.exit(_("netcap protect capped {names}, which {file} does not have. First: netcap protect --off")
+                 .format(names=", ".join(gone), file=a.file))
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     for p in existing:
         shutil.copy2(p, p.with_name(p.name + ".bak"))
@@ -1554,7 +1590,7 @@ JA = {
   netcap protect <host> [--up N --down N] [--load MB] [--for 30m]
                                               ほかの全端末を絞り、<host> の check を前後で見せる。--load: その間
                                               ほかの端末が回線を埋め、遅延が良くなったかを言う。--for: on と同じ
-  netcap protect --off                        各端末を元の状態に戻す
+  netcap protect --off [<host>]               各端末を元の状態に戻す (<host>: その 1 台だけ。残りは守り続ける)
   netcap protect [--json]                     protect が効いているか、どの端末を守っているか、いつまでかを見せる
   netcap install [<name>] [--ssh DEST] [--boot on|off] [--with-download|--without-download]
                                               機器に agent を入れて登録する。--boot on (mac / linux):
@@ -1742,24 +1778,31 @@ netcap の領域では up/down が既に上り/下りの意味なので、tailsc
         "{host} を守っている (期限に各端末が自分で上限を外した。締めくくるには: netcap protect --off)",
     "{host} changed since protect; left as is. To undo: {command}":
         "{host} は protect の後に変わっているので、触らずに残した。戻すには: {command}",
-    "could not reach {hosts}; run netcap protect --off again when they are back":
-        "{hosts} に届かなかった。戻ってきたら netcap protect --off をもう一度",
+    "could not reach {hosts}; run {command} again when they are back":
+        "{hosts} に届かなかった。戻ってきたら {command} をもう一度",
     "could not cap {hosts} (see the note)": "{hosts} を絞れなかった (note を参照)",
-    "could not put {hosts} back (see the note); run netcap protect --off again once that is fixed":
-        "{hosts} を戻せなかった (note を参照)。直したら netcap protect --off をもう一度",
-    "{hosts} not in hosts any more, so not put back; kept in {path}. Put the name back in hosts, then run netcap protect --off again":
-        "{hosts} は hosts に無くなったので戻していない。{path} に残した。hosts に名前を戻してから netcap protect --off をもう一度",
+    "could not put {hosts} back (see the note); run {command} again once that is fixed":
+        "{hosts} を戻せなかった (note を参照)。直したら {command} をもう一度",
+    "{hosts} not in hosts any more, so not put back; kept in {path}. Put the name back in hosts, then run {command} again":
+        "{hosts} は hosts に無くなったので戻していない。{path} に残した。hosts に名前を戻してから {command} をもう一度",
+    "protect did not cap {host}; nothing to undo": "{host} は protect が絞っていないので、戻すものは無い",
     "no other device can be capped ({devices}); changed nothing": "絞れる端末がほかに無い ({devices})。何も変えていない",
     "{path} is not a protect state netcap can read. Check each device with netcap status, put back by hand what protect capped, then delete the file":
         "{path} は netcap が読める protect の状態ではない。netcap status で各端末を確かめ、protect が絞ったものを手で戻してから、このファイルを消す",
-    "netcap protect capped {name} and has to put it back ({path}). First: netcap protect --off":
-        "{name} は netcap protect が絞ったので、戻す必要がある ({path})。先に: netcap protect --off",
+    "netcap protect capped {name} and has to put it back ({path}). First: netcap protect --off {name}":
+        "{name} は netcap protect が絞ったので、戻す必要がある ({path})。先に: netcap protect --off {name}",
+    "netcap protect still has {name} to put back ({path}). First: netcap protect --off":
+        "netcap protect がまだ {name} を戻す必要がある ({path})。先に: netcap protect --off",
+    "and in what netcap protect has to put back": "netcap protect が戻す記録の名前も書き換えた",
+    "netcap protect capped {names}, which {file} does not have. First: netcap protect --off":
+        "netcap protect が {names} を絞っているが、{file} にその端末が無い。先に: netcap protect --off",
     "cap every other device and show this one's check before and after":
         "ほかの全端末を絞り、この端末の check を前後で見せる",
     "the device to protect. Without it (and without the other flags), show whether protect is in effect":
         "守る端末。省くと (ほかのフラグも無ければ)、protect が効いているかを見せる",
     "the cap for the others (default: each device's default)": "ほかの端末にかける上限 (省くと各端末の既定値)",
-    "put every device back as it was before protect": "各端末を protect の前の状態に戻す",
+    "put every device back as it was before protect; with <host>, only that one":
+        "各端末を protect の前の状態に戻す。<host> を付けるとその 1 台だけ",
     "off in {left}": "あと {left} で外れる",
     "due, lifting soon": "期限を過ぎた。まもなく外れる",
     "this agent does not know --for (nothing changed). Update it: netcap install {host}":
@@ -1934,7 +1977,8 @@ def main():
                           "in effect"))
     p.add_argument("--up", metavar="MBIT", help=_("the cap for the others (default: each device's default)"))
     p.add_argument("--down", metavar="MBIT")
-    p.add_argument("--off", action="store_true", help=_("put every device back as it was before protect"))
+    p.add_argument("--off", action="store_true", help=_("put every device back as it was before protect; with <host>, "
+                                                       "only that one"))
     p.add_argument("--load", metavar="MB", help=_("meanwhile, transfer MB on each other device to load the line, "
                                                   "and say whether latency improved"))
     p.add_argument("--for", dest="for_", metavar="TIME", help=_(FOR_EACH_HELP))

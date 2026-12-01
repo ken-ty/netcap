@@ -8,8 +8,24 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+### Added
+
+- `netcap protect --off <host>` puts back only that device, and protect goes on for the rest. Naming the protected
+  device ends protect, as `--off` alone does (#145)
+
+### Changed
+
+- **Breaking**: `netcap protect --off <host>` used to ignore the host and put every device back. To do that now, leave
+  the host out (#145)
+- `netcap rename` no longer refuses a device protect has capped: it renames it in what protect has to put back, as it
+  does in profiles. It also renames the protected device there (#145)
+- `netcap uninstall` still refuses a device protect has capped, and now points at `netcap protect --off <host>`, so
+  protect goes on for the others (#145)
+
 ### Fixed
 
+- `netcap import --replace` refuses a file without a device protect has capped, which `protect --off` could no longer
+  find (#145)
 - `netcap -h` said set changes only the persistent settings. It now says what set has always done: it changes the
   default, and a cap in effect follows the new values at once; set never turns a cap on or off (#144)
 

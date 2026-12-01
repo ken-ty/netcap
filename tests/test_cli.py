@@ -479,17 +479,75 @@ class CLI(unittest.TestCase):
         self.assertFalse(self.protect_state().exists())
         self.assertNotIn(" check", self.log.read_text())  # nothing measured either
 
-    def test_rename_and_uninstall_refuse_a_device_protect_has_capped(self):
-        self.devices(game="off", laptop="off")
+    def test_uninstall_refuses_a_device_protect_has_capped_until_it_is_put_back(self):
+        self.devices(game="off", laptop="off", server="off")
         self.netcap("protect", "game")
-        for args in (["rename", "laptop", "lap"], ["uninstall", "laptop", "--config-only"]):
-            with self.subTest(args=args):
-                p = self.netcap(*args)
-                self.assertNotEqual(p.returncode, 0)
-                self.assertIn("First: netcap protect --off", p.stderr)
+        p = self.netcap("uninstall", "laptop", "--config-only")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("First: netcap protect --off laptop", p.stderr)
         self.assertIn("laptop", (self.conf / "hosts").read_text())
+        # --off <host> puts back only that one; protect goes on for the rest
+        p = self.netcap("protect", "--off", "laptop")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual((self.device("laptop"), self.device("server")), ("off", "on 1 1"))
+        self.assertEqual(list(json.loads(self.protect_state().read_text())["before"]), ["server"])
+        self.assertIn("protecting game", self.netcap("protect").stdout)
+        self.assertEqual(self.netcap("uninstall", "laptop", "--config-only").returncode, 0)
+        self.assertIn("protect did not cap laptop; nothing to undo", self.netcap("protect", "--off", "laptop").stdout)
+        self.assertEqual(self.device("server"), "on 1 1")
+        # naming the protected device ends protect, as --off alone does
+        self.assertEqual(self.netcap("protect", "--off", "game").returncode, 0)
+        self.assertEqual(self.device("server"), "off")
+        self.assertFalse(self.protect_state().exists())
+
+    def test_protect_off_one_device_says_how_to_retry_it(self):
+        self.devices(game="off", laptop="off", server="off")
+        self.netcap("protect", "game")
+        (self.state / "h-s-laptop.gone").touch()
+        p = self.netcap("protect", "--off", "laptop")
+        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
+        self.assertIn("run netcap protect --off laptop again", p.stderr)
+        self.assertEqual(sorted(json.loads(self.protect_state().read_text())["before"]), ["laptop", "server"])
+        self.assertEqual(self.device("server"), "on 1 1")
+
+    def test_rename_follows_what_protect_has_to_put_back(self):
+        self.devices(game="off", laptop="off", server="off")
+        self.netcap("protect", "game")
+        p = self.netcap("rename", "laptop", "lap")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("and in what netcap protect has to put back", p.stdout)
+        self.assertEqual(self.netcap("rename", "game", "pc").returncode, 0)
+        saved = json.loads(self.protect_state().read_text())
+        self.assertEqual((saved["protected"], sorted(saved["before"]), sorted(saved["applied"])),
+                         ("pc", ["lap", "server"], ["lap", "server"]))
+        self.assertIn("protecting pc", self.netcap("protect").stdout)
+        p = self.netcap("protect", "--off")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual((self.device("laptop"), self.device("server")), ("off", "off"))
+        self.assertFalse(self.protect_state().exists())
+
+    def test_rename_refuses_a_name_protect_still_has(self):
+        self.devices(game="off", laptop="off", server="off")
+        self.netcap("protect", "game")
+        hosts = self.conf / "hosts"
+        hosts.write_text(hosts.read_text().replace("laptop ", "lap "))  # renamed by hand: protect still has laptop
+        p = self.netcap("rename", "server", "laptop")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("netcap protect still has laptop to put back", p.stderr)
+        self.assertIn("server", hosts.read_text())
+
+    def test_import_replace_refuses_to_drop_a_device_protect_has_capped(self):
+        self.devices(game="off", laptop="off", server="off")
+        self.netcap("protect", "game")
+        data, f = self.export()
+        f.write_text(json.dumps({**data, "hosts": [h for h in data["hosts"] if h["name"] != "laptop"]}))
+        before = (self.conf / "hosts").read_text()
+        p = self.netcap("import", str(f), "--replace")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("netcap protect capped laptop", p.stderr)
+        self.assertEqual((self.conf / "hosts").read_text(), before)
         self.netcap("protect", "--off")
-        self.assertEqual(self.netcap("rename", "laptop", "lap").returncode, 0)
+        self.assertEqual(self.netcap("import", str(f), "--replace").returncode, 0)
 
     def test_protect_off_keeps_a_device_no_longer_in_hosts(self):
         self.devices(game="off", laptop="off", server="off")

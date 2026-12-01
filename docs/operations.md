@@ -19,7 +19,10 @@ cap is reported, makes `protect` exit non-zero, and is not recorded as capped. A
 a reboot, or another controller, is left as it is. A device with an `on --for` deadline gets the time still left
 back; if the deadline passed meanwhile, `--off` leaves it uncapped. A device `--off` could not put back (out of
 reach, or the device failed) stays in the file, and `--off` exits non-zero: run `netcap protect --off` again when
-it is back. Until then, `netcap rename` and `netcap uninstall` refuse the devices in the file. If the file cannot be
+it is back. `netcap protect --off <host>` puts back only that device, and protect goes on for the rest; naming the
+protected device ends protect, as `--off` alone does. `netcap rename` renames a device in the file too.
+`netcap uninstall` refuses a device in the file until `netcap protect --off <host>` puts it back, and
+`netcap import --replace` refuses a file without one of them. If the file cannot be
 read, netcap says so instead of guessing: check each device with `netcap status`, put back by hand what protect
 capped, then delete the file. The same goes for a device that is gone for good.
 
