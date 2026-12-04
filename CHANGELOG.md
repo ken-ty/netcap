@@ -8,10 +8,12 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-04
+
 ### Added
 
 - `netcap on <host> --up N --down N --save` makes the values the default too, and then applies them: set, then on.
-  A device where saving fails is not capped
+  A device where saving fails is not capped (#147)
 - `netcap protect --off <host>` puts back only that device, and protect goes on for the rest. Naming the protected
   device ends protect, as `--off` alone does (#145)
 
@@ -20,11 +22,11 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 - **Breaking**: `netcap on` no longer installs WinDivert. It used to ask from a terminal, and `on --yes` installed it
   without asking; `--yes` is gone (a usage error now). On a Windows device that has not decided, on caps upload only and
   names the device with the way in: `netcap install <host> --with-download`. Installing stays with install, so on
-  only applies a cap
+  only applies a cap (#148)
 - **Breaking**: `netcap set` changes only the default. A cap in effect keeps its values, and any `--for`, until the
   next `on`. set used to apply the new values at once to a device that was capped, which also replaced values that
   `on --up --down` had given for this time only. To change the default and apply it now: `netcap on <host> --up N
-  --down N --save`. set now reads back the settings (as `get` does) instead of the cap
+  --down N --save`. set now reads back the settings (as `get` does) instead of the cap (#147)
 - **Breaking**: `netcap protect --off <host>` used to ignore the host and put every device back. To do that now, leave
   the host out (#145)
 - `netcap rename` no longer refuses a device protect has capped: it renames it in what protect has to put back, as it
@@ -36,17 +38,17 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   replaces a line an older netcap wrote; a line narrowed by hand stays as it is, and `--allow read` allows
   `status get check` only. A line an older netcap wrote keeps working until then. If another controller with an
   older netcap installs its agent on the same device, that agent refuses the role line: run `netcap install <host>`
-  from this one again
+  from this one again (#146)
 
 ### Fixed
 
 - A macOS or Linux device whose sudo speaks another language than English showed `error` instead of `no-sudo` when
   its sudoers was missing. The agent now runs sudo in the C locale and says `no-sudo` itself, so netcap no longer reads
-  sudo's message. An older agent is still read as before
+  sudo's message. An older agent is still read as before (#149)
 - A Windows device without the agent showed `error` instead of `no-agent` unless its PowerShell spoke English or
   Japanese, since netcap read PowerShell's message. When a Windows device gives no answer, netcap now asks it whether
   the agent is there (`Test-Path`, over your own key as doctor does), so the device's language does not matter. An
-  agent that fails with a message about a missing file is no longer taken for a missing agent
+  agent that fails with a message about a missing file is no longer taken for a missing agent (#150)
 - `netcap import --replace` refuses a file without a device protect has capped, which `protect --off` could no longer
   find (#145)
 
@@ -390,7 +392,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 - The `netcap` CLI, with verbs shaped after tailscale's, and the macOS shaper (pf + dummynet)
 
-[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/ken-ty/netcap/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ken-ty/netcap/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ken-ty/netcap/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/ken-ty/netcap/compare/v0.14.0...v0.14.1
