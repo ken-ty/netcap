@@ -22,9 +22,10 @@ page is for reference and for setting a device up by hand.
 5. Add the device to `hosts`. Without a name on the command line, it asks once when run from a terminal; otherwise it
    takes `me`, or the ssh destination
 
-To update a device, run `netcap install <name>` again. That sets the boot behavior again too (`--boot off` unless given),
-so add `--boot on` for a device that had it. A Windows device keeps its WinDivert choice (below) without a flag. `netcap status` names each device whose agent must be
-updated, and `netcap get` shows each device's version ([agent and update](#agent-and-update--the-agents-version-and-whether-to-update-it)).
+To update the agents, run `netcap upgrade` (`netcap upgrade <name>` for one device). It updates each device whose agent
+is older than the CLI, one at a time, and keeps its boot behavior and its WinDivert choice (below); sudo may ask each
+device for its password. `netcap install <name>` updates one device too, but sets the boot behavior again (`--boot off`
+unless given). `netcap status` names each device whose agent must be updated, and `netcap get` shows each device's version ([agent and update](#agent-and-update--the-agents-version-and-whether-to-update-it)).
 Which agent versions each CLI release works with: [compatibility.md](compatibility.md).
 `netcap uninstall <name>` reverses what this controller added; the agent goes with the last controller
 ([operations.md](operations.md#more-than-one-controller)). `--config-only` just forgets a device that is gone.
@@ -241,7 +242,7 @@ Each row of `--json` also has `os`: `mac`, `linux`, or `win`, as written in host
 
 | update | Meaning |
 | --- | --- |
-| `required` | Older than the oldest agent this CLI works with ([compatibility.md](compatibility.md)). `status`, `get`, and `doctor` name the device: run `netcap install <name>` |
+| `required` | Older than the oldest agent this CLI works with ([compatibility.md](compatibility.md)). `status`, `get`, and `doctor` name the device: run `netcap upgrade` |
 | `available` | Works with this CLI, but older than it. `get` names the device |
 | `none` (`-` in the table) | As new as the CLI, or newer |
 | `unknown` | The version reads `unknown` |

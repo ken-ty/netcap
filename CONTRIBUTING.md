@@ -81,6 +81,7 @@ CLI messages for people (help and errors) can be translated too, in the same spi
 4. Point `tag` and `revision` in `Formula/netcap.rb` at that tag
 5. Update the version in the curl and zip examples in [docs/host-setup.md](docs/host-setup.md) and its translations
 6. Add a row for the version to [docs/compatibility.md](docs/compatibility.md) and its translations
+7. Update your own devices: `brew upgrade netcap`, then `netcap upgrade`
 
 The tag is the source of truth for the version. The formula fills `@VERSION@` in `bin/netcap`; GitHub's tarball and zip
 have `ARCHIVE_VERSION` filled by git archive (`export-subst` in `.gitattributes`); a clone uses `git describe`.

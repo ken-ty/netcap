@@ -144,6 +144,7 @@ netcap protect <host> [--up N --down N] [--load MB] [--for 30m]  cap every other
 netcap protect --off [<host>]               put each device back as it was (<host>: only that one)
 netcap protect [--json]                     show whether protect is in effect, on which device, and until when
 netcap install [<name>] [--ssh DEST] [--boot on|off] [--with-download|--without-download]  install the agent on a device and register it (--boot on: cap at boot)
+netcap upgrade [<host>|all]                 update the agent on each device older than this CLI (keeps its settings)
 netcap uninstall <host> [--config-only]     remove this controller's key and registration (the agent goes with the last)
 netcap rename <old> <new>                   rename a device
 netcap export                               print hosts and profiles as JSON (no keys)

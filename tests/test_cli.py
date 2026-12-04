@@ -45,7 +45,12 @@ FAKE_SSH = textwrap.dedent("""\
     if cmd == "sh -s":
         import subprocess
         sys.exit(subprocess.run(["sh", "-s"], env={**os.environ, "HOME": os.environ["FAKE_REMOTE_HOME"]}).returncode)
-    if "sudo bash" in cmd:
+    # The installer. Once it has run on h-old*, that device has this CLI's agent; on h-oldfail it fails
+    if "sudo bash" in cmd or "install.ps1" in cmd:
+        if host == "h-oldfail":
+            sys.exit(1)
+        if "/install.sh" in cmd or "install.ps1" in cmd:
+            open(os.path.join(os.environ.get("FAKE_STATE", "."), host + ".upgraded"), "w").close()
         sys.exit(0)
     # What netcap doctor reads: the device's keys file, served from FAKE_REMOTE_HOME. h-keysfail cannot read it
     if host == "h-keysfail" and "cat ~/.ssh/authorized_keys" in cmd:
@@ -174,9 +179,15 @@ FAKE_SSH = textwrap.dedent("""\
         print("\\x1b[1Aspoofed\\x07 note", file=sys.stderr); sys.exit(3)
     elif host == "h-slow":
         time.sleep(5)
-    elif host == "h-oldagent":  # 0.14.0: says its version to get, not yet to status
-        print("netshape default_up=1 default_down=1 boot=off conf=none agent=0.14.0" if " get" in cmd
-              else "netshape state=off up_mbit=- down_mbit=- down_src=none pipes=0 rules=0")
+    elif host in ("h-oldagent", "h-oldboot", "h-oldwin", "h-oldfail"):  # 0.14.0: says its version to get, not yet to
+        # status. h-oldboot caps at boot; h-oldwin is Windows with WinDivert. Once updated, this CLI's agent
+        new = os.path.exists(os.path.join(os.environ.get("FAKE_STATE", "."), host + ".upgraded"))
+        if " get" in cmd:
+            boot = {"h-oldboot": "on", "h-oldwin": "keep"}.get(host, "off")
+            print(f"netshape default_up=1 default_down=1 boot={boot} conf=none" + (agent if new else " agent=0.14.0")
+                  + (" download=enabled" if host == "h-oldwin" else ""))
+        else:
+            print("netshape state=off up_mbit=- down_mbit=- down_src=none pipes=0 rules=0" + (agent if new else ""))
     elif host == "h-noversion":  # from before agents said their version
         print("netshape default_up=1 default_down=1 boot=off conf=none" if " get" in cmd
               else "netshape state=off up_mbit=- down_mbit=- down_src=none pipes=0 rules=0")
@@ -1584,6 +1595,36 @@ class CLI(unittest.TestCase):
         p = self.netcap("doctor", env=env)
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("The agent on old is too old", p.stdout)
+
+    # docs/host-setup.md: netcap upgrade updates each device whose agent is older than the CLI, one at a time, keeping
+    # its boot behavior and WinDivert choice, and leaves the others alone
+    def test_upgrade(self):
+        env = self.install_env()
+        (self.conf / "hosts").write_text("cur mac h-off\nold mac h-oldagent\nboot mac h-oldboot\nwin win h-oldwin\n"
+                                         "gone mac h-unreachable\n")
+        p = self.netcap("upgrade", env=env)
+        log = self.log.read_text()
+        self.assertIn("h-oldagent sudo bash /tmp/netcap.abc123/mac/install.sh --boot off;", log)
+        self.assertIn("h-oldboot sudo bash /tmp/netcap.abc123/mac/install.sh --boot on;", log)
+        self.assertIn("'win\\install.ps1') ; exit", log)  # no flag: the device keeps its WinDivert choice
+        self.assertNotIn("h-off sudo", log)
+        self.assertIn("cur: the agent is already " + agent_version(), p.stdout)
+        self.assertIn("gone: not updated (unreachable", p.stdout)
+        self.assertNotIn("too old", p.stdout)
+        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)  # only a device out of reach is left: try again later
+        rows = json.loads(self.netcap("get", "--json", env=env).stdout)
+        self.assertEqual({r["host"]: r.get("update") for r in rows},
+                         {"cur": "none", "old": "none", "boot": "none", "win": "none", "gone": None})
+        # Nothing left to update: no installer runs
+        before = self.log.read_text()
+        self.assertEqual(self.netcap("upgrade", "old", env=env).returncode, 0)
+        self.assertNotIn("install.sh", self.log.read_text()[len(before):])
+        # A failed install is a failure, and the device is still named
+        (self.conf / "hosts").write_text("bad mac h-oldfail\n")
+        p = self.netcap("upgrade", env=env)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("the update failed on bad", p.stdout)
+        self.assertIn("The agent on bad is too old", p.stdout)
 
     def test_agent_update_states(self):
         mod = load_netcap()
