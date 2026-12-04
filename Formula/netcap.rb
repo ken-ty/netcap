@@ -3,8 +3,8 @@ class Netcap < Formula
   desc "Host-based QoS: throttle the internet bandwidth of computers on your network"
   homepage "https://github.com/ken-ty/netcap"
   url "https://github.com/ken-ty/netcap.git",
-      tag:      "v0.16.0",
-      revision: "229793d5d56dfd7dc203b8d3c7cfc0995bc7d792"
+      tag:      "v0.17.0",
+      revision: "8d83b3fa334068a34832561651c9232b557ff08a"
   head "https://github.com/ken-ty/netcap.git", branch: "main"
 
   license "MIT"
