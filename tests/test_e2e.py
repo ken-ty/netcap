@@ -1205,6 +1205,10 @@ Start-Sleep 120
         if OS != "win":
             self.assertFalse(os.path.lexists(OLD_CHECK))
         self.assertNotIn("self", (self.conf / "hosts").read_text())
+        # docs/host-setup.md: reach. Without the agent the device reads no-agent; Windows is asked with Test-Path
+        (self.conf / "hosts").write_text(f"gone {OS} -\n")
+        p = sh(sys.executable, str(ROOT / "bin" / "netcap"), "status", "gone", "--json", env=self.env)
+        self.assertEqual(json.loads(p.stdout)[0]["reach"], "no-agent", p.stdout + p.stderr)
         install("off")  # tearDownClass removes it again
 
 
