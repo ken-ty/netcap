@@ -148,7 +148,7 @@ netcap uninstall <host> [--config-only]     remove this controller's key and reg
 netcap rename <old> <new>                   rename a device
 netcap export                               print hosts and profiles as JSON (no keys)
 netcap import <file|->                      read them back (--replace to overwrite)
-netcap doctor [<host>|all] [--json]         check that each device's netcap key is pinned to its forced command
+netcap doctor [<host>|all] [--json]         check each device's netcap key (pinned to its forced command) and its agent's version
 netcap <command> -v                         also show what the table leaves out (-vv: the raw output too)
 netcap <command> -q                         print only the result: no progress, hints, or notes
 netcap help [<command>|exit-codes]          the same help as -h; exit-codes lists what each exit status means

@@ -23,7 +23,8 @@ page is for reference and for setting a device up by hand.
    takes `me`, or the ssh destination
 
 To update a device, run `netcap install <name>` again. That sets the boot behavior again too (`--boot off` unless given),
-so add `--boot on` for a device that had it. A Windows device keeps its WinDivert choice (below) without a flag. The `agent` column of `netcap get` shows each device's version.
+so add `--boot on` for a device that had it. A Windows device keeps its WinDivert choice (below) without a flag. `netcap status` names each device whose agent must be
+updated, and `netcap get` shows each device's version ([agent and update](#agent-and-update--the-agents-version-and-whether-to-update-it)).
 Which agent versions each CLI release works with: [compatibility.md](compatibility.md).
 `netcap uninstall <name>` reverses what this controller added; the agent goes with the last controller
 ([operations.md](operations.md#more-than-one-controller)). `--config-only` just forgets a device that is gone.
@@ -201,8 +202,9 @@ would skip the forced command too.
 - Windows has no second gate like sudoers, so the forced command is the only gate
 - `netcap doctor` reads the file on each device reached over ssh and warns about a line for this machine's key that lacks
   `restrict` or the forced command (`unrestricted`), printing the line to put in its place. A device without the key
-  shows `missing`. It exits with 0 when every device reached over ssh is `ok` (this machine shows `-`: it uses no key),
-  3 when the only devices it could not check were out of reach, and 1 otherwise
+  shows `missing`. It also asks each of them for its agent's version with the netcap key, as `get` does. It exits with 0
+  when every device reached over ssh is `ok` and none has an agent that must be updated (this machine shows `-`: it uses
+  no key), 3 when the only devices it could not check were out of reach, and 1 otherwise
 - Windows' sshd silently ignores `administrators_authorized_keys` if it is UTF-16 (what `>>` writes in Windows PowerShell 5)
   or writable by anyone but SYSTEM and Administrators. Write UTF-8, and give a new file
   `icacls <file> /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F"`
@@ -232,10 +234,19 @@ Each row of `--json` also has `os`: `mac`, `linux`, or `win`, as written in host
 | `partial` | Only part of the cap is in place: pf rules and dnctl pipes disagree (mac), only one of the upload and download classes is left (linux), or only some of netcap's QoS policies are left, or the download shaper is not running while its task is (win). Running `on` or `off` again brings them back in line |
 | `?` | Not read, because reach is not `ok` |
 
-### agent — the agent's version (`get` only)
+### agent and update — the agent's version, and whether to update it
 
-Written in by `netcap install`. `-` for an agent installed before this column existed; `unknown` for one installed by hand from a clone.
-If it differs from the CLI, run `netcap install <name>`.
+`get` and `doctor` show both columns, and `--json` of `status` has both too. The version is written in by
+`netcap install`: `-` for an agent installed before this column existed, `unknown` for one installed by hand from a clone.
+
+| update | Meaning |
+| --- | --- |
+| `required` | Older than the oldest agent this CLI works with ([compatibility.md](compatibility.md)). `status`, `get`, and `doctor` name the device: run `netcap install <name>` |
+| `available` | Works with this CLI, but older than it. `get` names the device |
+| `none` (`-` in the table) | As new as the CLI, or newer |
+| `unknown` | The version reads `unknown` |
+
+An agent from 0.17.1 or older says its version only to `get`, so for such a device `status` asks `get` too.
 
 ### download — the WinDivert choice (`get` only, Windows)
 

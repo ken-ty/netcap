@@ -82,6 +82,9 @@ class OverSsh(unittest.TestCase):
         r = self.row("get")
         self.assertEqual(r["reach"], "ok", r)
         self.assertEqual("netcap " + r["agent"], self.netcap("--version").strip())
+        r = self.row()
+        self.assertIn(" agent=", r["raw"].splitlines()[0], r)
+        self.assertEqual(r["update"], "none", r)
 
     # docs/host-setup.md: the netcap key gets only the agent, and the device keeps trusting your own key
     def test_01_key_runs_only_the_agent(self):
@@ -94,7 +97,7 @@ class OverSsh(unittest.TestCase):
 
     def test_02_doctor(self):
         r = json.loads(self.netcap("doctor", "dev", "--json"))[0]
-        self.assertEqual((r["reach"], r["key"]), ("ok", "ok"), r)
+        self.assertEqual((r["reach"], r["key"], r["update"]), ("ok", "ok", "none"), r)
 
     # Through the forced command and, on macOS / Linux, sudoers
     def test_03_on_and_off(self):

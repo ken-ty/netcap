@@ -8,6 +8,20 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+### Added
+
+- `netcap status`, `get`, and `doctor` say whether each device's agent should be updated: `update` in `--json` is
+  `required` (older than this CLI works with), `available` (older than the CLI), `none`, or `unknown`. `status` and
+  `doctor` name the devices whose agent must be updated, and `get` also those with a newer one available. The CLI now
+  knows the oldest agent it works with (0.17.0) itself; it used to be only in
+  [docs/compatibility.md](docs/compatibility.md), and `get` said only that an agent differed from the CLI
+- The agent adds its version to the line it prints for `status`, as it does for `get`. For an agent from 0.17.1 or
+  older, `status` asks `get`
+
+### Changed
+
+- `netcap doctor` exits with 1 when a device has an agent that must be updated
+
 ## [0.17.1] - 2026-12-04
 
 ### Fixed

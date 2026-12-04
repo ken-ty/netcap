@@ -25,7 +25,8 @@ CLI は ssh 越しに端末側の agent を叩き、agent が動詞と引数を�
    `me` か ssh の宛先を名前にする
 
 更新は `netcap install <名前>` をもう一度流す。起動時の挙動も設定し直す (渡さなければ `--boot off`) ので、
-`--boot on` だった端末には `--boot on` を付ける。Windows の端末の WinDivert の選択 (下記) はフラグなしで残る。`netcap get` の `agent` 列に各端末の版が出る。
+`--boot on` だった端末には `--boot on` を付ける。Windows の端末の WinDivert の選択 (下記) はフラグなしで残る。`netcap status` は agent を
+更新しなければならない端末を挙げ、`netcap get` は各端末の版を出す ([agent と update](#agent-と-update--agent-の版と更新するかどうか))。
 CLI の各リリースがどの版の agent と動くかは [compatibility.ja.md](compatibility.ja.md) にある。
 `netcap uninstall <名前>` で、この管理する側が足したものを戻す。agent は最後の管理する側と一緒に外れる
 ([operations.ja.md](operations.ja.md#管理する側が複数))。`--config-only` はもう無い端末の登録だけ消す。
@@ -199,8 +200,9 @@ forced command を素通りするため。
 - `restrict` でシェル・pty・転送を切る。agent は引数を空白で区切るだけで、シェルとして解釈しない
 - Windows には sudoers に当たる二段目が無く、forced command が唯一の関門になる
 - `netcap doctor` は ssh で届く各端末のファイルを読み、この機械の鍵の行に `restrict` か forced command が欠けていれば
-  警告する (`unrestricted`)。置き換える行も表示する。鍵が無い端末は `missing` になる。ssh で届く全端末が `ok` なら
-  0 (この端末は鍵を使わないので `-`)、確かめられなかったのが届かない端末だけなら 3、それ以外は 1 で終わる
+  警告する (`unrestricted`)。置き換える行も表示する。鍵が無い端末は `missing` になる。`get` と同じく netcap の鍵で
+  各端末の agent の版も聞く。ssh で届く全端末が `ok` で、更新しなければならない agent が無ければ 0 (この端末は鍵を
+  使わないので `-`)、確かめられなかったのが届かない端末だけなら 3、それ以外は 1 で終わる
 - Windows の sshd は、`administrators_authorized_keys` が UTF-16 (Windows PowerShell 5 の `>>` が書く形) だったり、
   SYSTEM と Administrators 以外が書けたりすると、黙って無視する。UTF-8 で書き、新しく作ったファイルには
   `icacls <ファイル> /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F"` をかける
@@ -230,10 +232,19 @@ forced command を素通りするため。
 | `partial` | 上限の一部だけが残っている。pf のルールと dnctl の pipe が食い違っている (mac)、上りと下りのクラスの片方だけが残っている (linux)、netcap の QoS ポリシーの一部だけが残っている、タスクはあるのに下りの shaper が動いていない (win)。`on` か `off` を打ち直せば揃う |
 | `?` | reach が `ok` でないので読めていない |
 
-### agent — agent の版 (`get` のみ)
+### agent と update — agent の版と更新するかどうか
 
-`netcap install` が書き込む。この列より前に入れた agent は `-`、clone から手で入れたものは `unknown`。
-CLI と違っていたら `netcap install <名前>` を流す。
+`get` と `doctor` は両方の列を出し、`status` の `--json` にも両方ある。版は `netcap install` が書き込む。この列より前に
+入れた agent は `-`、clone から手で入れたものは `unknown`。
+
+| update | 意味 |
+| --- | --- |
+| `required` | この CLI が動く下限の agent ([compatibility.ja.md](compatibility.ja.md)) より古い。`status`・`get`・`doctor` がその端末を挙げる。`netcap install <名前>` を流す |
+| `available` | この CLI と動くが、CLI より古い。`get` がその端末を挙げる |
+| `none` (表では `-`) | CLI と同じか、それより新しい |
+| `unknown` | 版が `unknown` |
+
+0.17.1 以前の agent は版を `get` にしか言わないので、そういう端末には `status` も `get` を聞く。
 
 ### download — WinDivert の選択 (`get` のみ、Windows)
 

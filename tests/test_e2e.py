@@ -201,6 +201,10 @@ class E2E(unittest.TestCase):
         self.assertIn("netcap off self", self.installed.stdout)
         # The agent reports the version of the CLI that installed it
         self.assertEqual("netcap " + self.row("get")["agent"], self.netcap("--version").strip())
+        # status says it itself, so the controller sees whether to update it without asking get (docs/compatibility.md)
+        r = self.row()
+        self.assertIn(" agent=", r["raw"].splitlines()[0], r)
+        self.assertEqual((r["agent"], r["update"]), (self.row("get")["agent"], "none"), r)
         if OS == "mac":
             self.assertIn("removed the old name (ken-ty-netshape)", self.installed.stdout)
             self.assertFalse(Path("/Library/PrivilegedHelperTools/ken-ty-netshape").exists())

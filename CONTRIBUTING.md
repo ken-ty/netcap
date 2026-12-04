@@ -72,7 +72,8 @@ CLI messages for people (help and errors) can be translated too, in the same spi
 ## Release
 
 1. Decide the oldest agent the new CLI works with ([docs/compatibility.md](docs/compatibility.md) lists what raises it).
-   If it goes up, say so in the tag message
+   If it goes up, `MIN_AGENT` in `bin/netcap` must say so too (best raised by the change that needs the newer agent),
+   and so must the tag message
 2. In a PR, move the lines under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) to a new `## [X.Y.Z] - YYYY-MM-DD`
    section, and add its compare link at the bottom
 3. After it merges, push an annotated tag `vX.Y.Z` on main. The message is a one-line summary, then that section.
