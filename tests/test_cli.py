@@ -1146,7 +1146,43 @@ class CLI(unittest.TestCase):
         shutil.copy(ROOT / "examples" / "profiles", self.conf)
         self.assertEqual(self.netcap("profiles").returncode, 0)
 
-    # docs/host-setup.md: installed with curl, --version is unknown
+    # docs/host-setup.md: installed from a release's tarball or zip, --version is the tag without the v, and
+    # netcap install writes it into the agents. GitHub makes both with git archive, so this does too
+    def test_version_from_archive(self):
+        repo = self.tmp / "repo"
+        for d in ("bin", "mac", "linux", "win"):
+            shutil.copytree(ROOT / d, repo / d)
+        shutil.copy(ROOT / ".gitattributes", repo)
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        # Not the git config of whoever runs the tests (signing, hooks)
+        genv = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "c"]):
+            subprocess.run(git + args, check=True, env=genv)
+
+        def unpack(name, fmt):
+            arc = self.tmp / f"{name}.{fmt}"
+            subprocess.run(git + ["archive", f"--format={fmt}", f"--prefix={name}/", "-o", str(arc), "HEAD"],
+                           check=True, env=genv)
+            shutil.unpack_archive(str(arc), str(self.tmp))
+            return self.tmp / name
+
+        def version(tree):
+            return subprocess.run([sys.executable, str(tree / "bin" / "netcap"), "--version"], capture_output=True,
+                                  text=True, env={**self.env, "GIT_CEILING_DIRECTORIES": str(self.tmp)}).stdout.strip()
+
+        # A commit with no tag leaves the placeholder empty: as a copy with no .git, unknown
+        self.assertEqual(version(unpack("untagged", "tar")), "netcap unknown")
+        subprocess.run(git + ["tag", "-a", "v9.8.7", "-m", "v9.8.7"], check=True, env=genv)
+        for fmt in ("tar", "zip"):
+            with self.subTest(fmt=fmt):
+                tree = unpack(f"netcap-{fmt}", fmt)
+                self.assertEqual(version(tree), "netcap 9.8.7")
+                staged = load_netcap(tree / "bin" / "netcap").stage()
+                self.addCleanup(shutil.rmtree, staged)
+                for agent in (staged / "mac" / "netcap-agent", staged / "win" / "netcap-agent.ps1"):
+                    self.assertIn(b"9.8.7", agent.read_bytes(), agent)
+
+    # docs/host-setup.md: a copy with neither .git nor a filled placeholder (an archive of 0.17.0 or older) is unknown
     def test_version_without_git(self):
         copy = self.tmp / "tree" / "bin"
         copy.mkdir(parents=True)
@@ -1889,8 +1925,8 @@ class Stage(unittest.TestCase):
         self.assertIn(b"9.9.9", (out / "mac" / "netcap-agent").read_bytes())
 
 
-def load_netcap():
-    spec = importlib.util.spec_from_loader("netcap", importlib.machinery.SourceFileLoader("netcap", str(NETCAP)))
+def load_netcap(path=NETCAP):
+    spec = importlib.util.spec_from_loader("netcap", importlib.machinery.SourceFileLoader("netcap", str(path)))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

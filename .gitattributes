@@ -2,3 +2,5 @@
 # A git clone on Windows would otherwise convert these to CRLF (core.autocrlf=true). stage() also converts (#64)
 mac/** text eol=lf
 linux/** text eol=lf
+# git archive (GitHub's tarball and zip of a tag) writes the tag into ARCHIVE_VERSION, so netcap --version has it
+bin/netcap export-subst

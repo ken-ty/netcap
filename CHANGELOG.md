@@ -8,6 +8,12 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+### Fixed
+
+- `netcap --version` prints the release's version when netcap comes from the tarball or zip in
+  [docs/host-setup.md](docs/host-setup.md), instead of `unknown`, and `netcap install` writes it into the agent. An
+  archive of 0.17.0 or older still prints `unknown`
+
 ## [0.17.0] - 2026-12-04
 
 ### Added

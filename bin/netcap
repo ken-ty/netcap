@@ -80,6 +80,10 @@ from pathlib import Path
 # The brew formula replaces this with the version (the tag without the v) at install time.
 # If it was not replaced, we are running straight from the repository, so use git describe
 VERSION = "@VERSION@"
+# A GitHub archive (the curl tarball, the Windows zip) is made by git archive, which fills this from the tag
+# (export-subst in .gitattributes): v0.17.0, or "" for a commit with no tag. A clone keeps it as written.
+# git archive fills only the first describe placeholder in an archive, so keep this the only one
+ARCHIVE_VERSION = "$Format:%(describe:tags,match=v[0-9]*)$"
 CONFIG_DIR = Path(os.environ.get("NETCAP_CONFIG_DIR")
                   or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "netcap")
 ROOT = Path(__file__).resolve().parent.parent
@@ -220,6 +224,8 @@ def win_agent_missing(host):
 def version():
     if not VERSION.startswith("@"):
         return VERSION
+    if ARCHIVE_VERSION.startswith("v"):
+        return ARCHIVE_VERSION[1:]
     try:
         p = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "describe",
                             "--tags", "--always", "--dirty"], capture_output=True, text=True, timeout=5)
