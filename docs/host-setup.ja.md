@@ -41,7 +41,7 @@ git clone https://github.com/ken-ty/netcap.git ~/.local/share/netcap
 
 # curl (git を使わない)
 mkdir -p ~/.local/share/netcap
-curl -fsSL https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.tar.gz \
+curl -fsSL https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.1.tar.gz \
   | tar xz --strip-components 1 -C ~/.local/share/netcap
 
 # CLI を使うなら
@@ -52,9 +52,9 @@ curl や zip で入れると `netcap --version` はそのリリースの版を�
 0.17.0 以前のアーカイブでは `unknown` になる。Windows でも curl と tar は標準で使える。
 
 ```powershell
-curl.exe -fsSL -o netcap.zip https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.zip
+curl.exe -fsSL -o netcap.zip https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.1.zip
 tar -xf netcap.zip
-cd netcap-0.17.0
+cd netcap-0.17.1
 python bin\netcap --version   # CLI として使うなら
 ```
 
