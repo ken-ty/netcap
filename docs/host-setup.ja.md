@@ -215,7 +215,7 @@ forced command を素通りするため。
 | `ok` | 動いた |
 | `unreachable` | ssh が届かない (終了コード 255) |
 | `timeout` | 時間内に応答が返らない |
-| `no-agent` | 端末側に agent が入っていない |
+| `no-agent` | 端末側に agent が入っていない。答えを返さなかった Windows の端末には、自分の鍵で `Test-Path` を聞いて確かめる |
 | `no-sudo` | 端末側の sudoers に無い (mac、linux) |
 | `denied` | 端末側がその動詞を許していない (forced command の `--allow`) |
 | `error` | 届いたが、端末側が 0 以外で終わった |

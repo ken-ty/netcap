@@ -147,6 +147,23 @@ class OverSsh(unittest.TestCase):
         finally:
             self.allow_list(("--allow 'status get'", "--allow full"))
 
+    # docs/host-setup.md: reach. A Windows device whose agent is gone reads no-agent, whatever its language and its
+    # ssh shell (cmd.exe or PowerShell): netcap asks it with Test-Path over your own key, past the forced command
+    def test_05_win_no_agent(self):
+        if self.os_() != "win":
+            self.skipTest("netcap asks only a Windows device")
+
+        def rename(name, to):
+            self.own_ps("$ErrorActionPreference = 'Stop'; "
+                        f"Rename-Item -LiteralPath C:\\ProgramData\\netcap\\{name} -NewName {to}")
+        rename("netcap-agent.ps1", "netcap-agent.ps1.away")
+        try:
+            r = json.loads(self.netcap("status", "dev", "--json", rc=None))[0]
+            self.assertEqual(r["reach"], "no-agent", r)
+        finally:
+            rename("netcap-agent.ps1.away", "netcap-agent.ps1")
+        self.assertEqual(self.row()["reach"], "ok")
+
     def test_99_uninstall(self):
         os_ = self.os_()
         # Output goes to the terminal, as in setUpClass: sudo on the device may ask for a password

@@ -43,6 +43,10 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 - A macOS or Linux device whose sudo speaks another language than English showed `error` instead of `no-sudo` when
   its sudoers was missing. The agent now runs sudo in the C locale and says `no-sudo` itself, so netcap no longer reads
   sudo's message. An older agent is still read as before
+- A Windows device without the agent showed `error` instead of `no-agent` unless its PowerShell spoke English or
+  Japanese, since netcap read PowerShell's message. When a Windows device gives no answer, netcap now asks it whether
+  the agent is there (`Test-Path`, over your own key as doctor does), so the device's language does not matter. An
+  agent that fails with a message about a missing file is no longer taken for a missing agent
 - `netcap import --replace` refuses a file without a device protect has capped, which `protect --off` could no longer
   find (#145)
 

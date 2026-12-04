@@ -217,7 +217,7 @@ Each row of `--json` also has `os`: `mac`, `linux`, or `win`, as written in host
 | `ok` | It worked |
 | `unreachable` | ssh could not reach it (exit code 255) |
 | `timeout` | No response in time |
-| `no-agent` | The agent is not installed on the device |
+| `no-agent` | The agent is not installed on the device. A Windows device that gives no answer is asked with `Test-Path`, over your own key |
 | `no-sudo` | Not in the device's sudoers (mac, linux) |
 | `denied` | The device does not allow that verb (`--allow` of the forced command) |
 | `error` | Reached, but the device exited with non-zero |

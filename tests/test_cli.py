@@ -132,6 +132,18 @@ FAKE_SSH = textwrap.dedent("""\
             print("netshape ON  up=1Mbit/s down=unsupported")
         elif " status" in cmd:
             print(f"netshape state=on up_mbit=1 down_mbit=- down_src=unsupported download={choice} policies=13 until=- left=-")
+    elif host == "h-winnoagent":  # no agent, and PowerShell says so in Japanese. Asked, Test-Path says False
+        if "netcap-probe" in cmd:
+            print("netcap-probe agent=False")
+        else:
+            print("-File パラメーターの引数 'C:\\ProgramData\\netcap\\netcap-agent.ps1' は存在しません。", file=sys.stderr)
+            sys.exit(1)
+    elif host == "h-winerror":  # the agent is there and fails, with a message that looks like a missing file
+        if "netcap-probe" in cmd:
+            print("netcap-probe agent=True")
+        else:
+            print("C:\\ProgramData\\netcap\\netcap-agent.ps1: netshape.conf does not exist", file=sys.stderr)
+            sys.exit(1)
     elif host == "h-winold":  # an agent from before unload-driver
         print("netcap-agent: unknown verb: unload-driver", file=sys.stderr); sys.exit(77)
     elif host == "h-winkey":  # a key line that does not allow unload-driver
@@ -262,6 +274,15 @@ class CLI(unittest.TestCase):
         rows = {r["host"]: r["reach"] for r in json.loads(self.netcap("status", "all", "--json").stdout)}
         self.assertEqual(rows, {"off": "ok", "unreachable": "unreachable", "nosudo": "no-sudo", "nosudoja": "no-sudo",
                                 "denied": "denied", "noagent": "no-agent", "error": "error"})
+
+    # A Windows device is asked whether the agent is there (Test-Path), with your own key. PowerShell's message
+    # follows the device's language, so it is not read; a device that answered key=value is not asked
+    def test_reach_win_asks_the_device(self):
+        (self.conf / "hosts").write_text("gone win h-winnoagent\nbroken win h-winerror\nfine win h-win\n")
+        rows = {r["host"]: r["reach"] for r in json.loads(self.netcap("status", "all", "--json").stdout)}
+        self.assertEqual(rows, {"gone": "no-agent", "broken": "error", "fine": "ok"})
+        asked = re.findall(r"(?m)^(h-\S+) powershell .*\n'netcap-probe agent=", self.log.read_text())
+        self.assertEqual(sorted(asked), ["h-winerror", "h-winnoagent"])
 
     def test_reach_timeout(self):
         mod = load_netcap()
