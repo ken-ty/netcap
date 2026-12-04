@@ -8,6 +8,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-04
+
 ### Fixed
 
 - `netcap --version` prints the release's version when netcap comes from the tarball or zip in
@@ -398,7 +400,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 - The `netcap` CLI, with verbs shaped after tailscale's, and the macOS shaper (pf + dummynet)
 
-[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/ken-ty/netcap/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ken-ty/netcap/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ken-ty/netcap/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ken-ty/netcap/compare/v0.14.1...v0.15.0
