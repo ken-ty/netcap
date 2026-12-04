@@ -48,7 +48,8 @@ curl -fsSL https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.tar.gz \
 ln -s ~/.local/share/netcap/bin/netcap ~/.local/bin/netcap
 ```
 
-curl で入れると `netcap --version` は `unknown` になる。Windows でも curl と tar は標準で使える。
+curl や zip で入れると `netcap --version` はそのリリースの版を表示し、`netcap install` はそれを agent に書き込む。
+0.17.0 以前のアーカイブでは `unknown` になる。Windows でも curl と tar は標準で使える。
 
 ```powershell
 curl.exe -fsSL -o netcap.zip https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.zip

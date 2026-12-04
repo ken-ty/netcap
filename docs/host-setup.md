@@ -46,7 +46,8 @@ curl -fsSL https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.tar.gz \
 ln -s ~/.local/share/netcap/bin/netcap ~/.local/bin/netcap
 ```
 
-Installed with curl, `netcap --version` prints `unknown`. curl and tar are also available on Windows out of the box.
+Installed with curl or the zip, `netcap --version` prints the release's version, and `netcap install` writes it into
+the agent. From an archive of 0.17.0 or older it prints `unknown`. curl and tar are also available on Windows out of the box.
 
 ```powershell
 curl.exe -fsSL -o netcap.zip https://github.com/ken-ty/netcap/archive/refs/tags/v0.17.0.zip
