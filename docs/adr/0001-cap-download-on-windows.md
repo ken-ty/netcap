@@ -42,15 +42,15 @@ maintained, but that pressure is missing.
 
 ## Decision
 
-- **On demand, with confirmation** (decided 2026-10-09, after the first CI run): nothing installs WinDivert without an
-  answer. `netcap on` run from a terminal asks, for a Windows device that has not decided, before installing it:
-  "Capping download on <host> needs WinDivert (a third-party kernel driver, LGPL). Install it now? [y/N]". `--yes` and
-  `netcap install <name> --with-download` install it without asking. Without a terminal, with `--json` or `-q`, and in
-  `use` and `protect`, which touch many devices, nothing is asked: the device is capped on upload only, as before, and
-  named. ARM64 Windows is refused
+- **Opt-in, by install only** (decided 2026-10-09; changed 2026-12-01): nothing installs WinDivert without an explicit
+  choice, and only `netcap install <name> --with-download` makes it. `on`, `use` and `protect` never install it: they cap
+  a device that has not decided on upload only, and name it with that command. ARM64 Windows is refused.
+  Until 2026-12-01, `netcap on` run from a terminal asked before installing it ("Install it now? [y/N]"), and `on --yes`
+  installed it without asking. That made `on`, which only applies a cap, also install a kernel driver and rewrite the
+  key line on the device; the coupling review moved it out, so that installing stays with `install`
 - **Declining in advance**: `netcap install <name> --without-download` removes WinDivert and records the refusal on the
-  device (`download.declined`), so every controller sees the same answer and `on` stops asking; `--with-download` clears
-  it. `netcap get` shows the choice. An install without either flag keeps it
+  device (`download.declined`), so every controller sees the same answer and `on` stops naming the device;
+  `--with-download` clears it. `netcap get` shows the choice. An install without either flag keeps it
 - **Fetched, not shipped**: the installer downloads the official 2.2.2 release over HTTPS, refuses it unless its SHA-256
   matches the pin, and keeps only the x64 `WinDivert.dll`, `WinDivert64.sys`, and `LICENSE`, in
   `C:\ProgramData\netcap\windivert` with the same ACL as the rest of netcap. netcap's repository and formula contain no

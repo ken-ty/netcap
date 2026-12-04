@@ -17,6 +17,10 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### Changed
 
+- **Breaking**: `netcap on` no longer installs WinDivert. It used to ask from a terminal, and `on --yes` installed it
+  without asking; `--yes` is gone (a usage error now). On a Windows device that has not decided, on caps upload only and
+  names the device with the way in: `netcap install <host> --with-download`. Installing stays with install, so on
+  only applies a cap
 - **Breaking**: `netcap set` changes only the default. A cap in effect keeps its values, and any `--for`, until the
   next `on`. set used to apply the new values at once to a device that was capped, which also replaced values that
   `on --up --down` had given for this time only. To change the default and apply it now: `netcap on <host> --up N

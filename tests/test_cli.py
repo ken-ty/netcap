@@ -1291,36 +1291,28 @@ class CLI(unittest.TestCase):
         os.close(master)
         return p.returncode, out, b"".join(shown).decode(errors="replace")
 
-    PROMPT = "Capping download on bare needs WinDivert (a third-party kernel driver, LGPL). Install it now? [y/N]"
     HINT = "download is not capped on bare: no WinDivert there"
 
     def installed_windivert(self):
         return "install.ps1') -WithDownload;" in self.log.read_text()
 
-    # #108: on offers WinDivert to a Windows device that has not decided, on a terminal only, and --yes installs it
-    # without asking. Elsewhere the cap is upload only, with a hint, and the exit status is 0 as before
-    def test_on_offers_windivert(self):
+    # on never installs WinDivert, not even on a terminal (it used to offer it, and --yes installed it). It caps upload
+    # only on a device that has not decided, names it with the way in (install --with-download), and exits 0
+    def test_on_never_installs_windivert(self):
         (self.conf / "hosts").write_text("bare win h-winbare\n")
         (self.conf / "profiles").write_text("")
-        for answer, installs in (("y\n", True), ("yes\n", True), ("n\n", False), ("\n", False)):
-            with self.subTest(answer=answer):
-                self.log.write_text("")
-                rc, out, shown = self.netcap_tty("on", "bare", answer=answer)
-                self.assertEqual(rc, 0, out + shown)
-                self.assertIn(self.PROMPT, shown)
-                self.assertEqual(self.installed_windivert(), installs)
-                log = self.log.read_text()
-                self.assertIn("netcap-agent.ps1' on", log)  # the cap is applied either way, after the install
-                if installs:
-                    self.assertLess(log.index("-WithDownload"), log.index("netcap-agent.ps1' on"))
-        # Not on a terminal, with --json, or with -q: never asked, never installed
+        self.log.write_text("")
+        rc, out, shown = self.netcap_tty("on", "bare", answer="y\n")
+        self.assertEqual(rc, 0, out + shown)
+        self.assertNotIn("Install it now", shown)
+        self.assertIn(self.HINT + ". To cap it: netcap install <name> --with-download", out)
+        self.assertFalse(self.installed_windivert())
+        self.assertNotIn("administrators_authorized_keys", self.log.read_text())
         for args in (["on", "bare"], ["on", "bare", "--json"], ["on", "bare", "-q"]):
             with self.subTest(args=args):
-                self.log.write_text("")
                 p = self.netcap(*args, env=self.install_env())
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertFalse(self.installed_windivert())
-                self.assertNotIn("Install it now", p.stdout + p.stderr)
                 if "--json" in args:
                     json.loads(p.stdout)  # the hint stays off stdout
                     self.assertIn(self.HINT, p.stderr)
@@ -1328,21 +1320,15 @@ class CLI(unittest.TestCase):
                     self.assertNotIn(self.HINT, p.stdout + p.stderr)
                 else:
                     self.assertIn(self.HINT, p.stdout)
-        for args in (["on", "bare", "--yes"], ["on", "bare", "-y", "--json"]):
+        for args in (["on", "bare", "--yes"], ["on", "bare", "-y"]):
             with self.subTest(args=args):
                 self.log.write_text("")
-                p = self.netcap(*args, env=self.install_env())
-                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-                self.assertTrue(self.installed_windivert())
-                self.assertNotIn("Install it now", p.stdout + p.stderr)
-                # As netcap install does, the key line gets unload-driver (found on a real device: it did not)
-                log = self.log.read_text()
-                self.assertIn("administrators_authorized_keys", log[log.index("-WithDownload"):])
-                if "--json" in args:
-                    json.loads(p.stdout)
+                p = self.netcap(*args)
+                self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+                self.assertEqual(self.log.read_text(), "")
 
-    # A device that declined (install --without-download), or that has WinDivert, is never asked and gets no hint
-    def test_on_does_not_offer_where_decided(self):
+    # A device that declined (install --without-download), or that has WinDivert, gets no hint
+    def test_on_names_no_device_that_decided(self):
         (self.conf / "hosts").write_text("decl win h-windecl\nwin win h-win\n")
         for host in ("decl", "win"):
             with self.subTest(host=host):

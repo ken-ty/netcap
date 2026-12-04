@@ -56,10 +56,10 @@ The shaper reads its config as numbers and never runs it as a script. See [docs/
 
 ### Download capping on Windows is a kernel driver
 
-WinDivert 2.2.2, a third-party kernel driver, goes on a Windows device only when you agree: `y` when `netcap on` asks
-from a terminal, `netcap on --yes`, or `netcap install <name> --with-download`. A leaked netcap key cannot install it:
-installing goes over your own ssh login, not the forced command. `netcap install <name> --without-download` removes it
-and stops the question. Why it was chosen and what was accepted with it:
+WinDivert 2.2.2, a third-party kernel driver, goes on a Windows device only when you install it:
+`netcap install <name> --with-download`. `netcap on` never installs it. A leaked netcap key cannot install it either:
+installing goes over your own ssh login, not the forced command. `netcap install <name> --without-download` removes it,
+and on stops naming the device. Why it was chosen and what was accepted with it:
 [docs/adr/0001-cap-download-on-windows.md](docs/adr/0001-cap-download-on-windows.md).
 
 - netcap does not ship it. The installer fetches the official release zip from GitHub over HTTPS and refuses it unless

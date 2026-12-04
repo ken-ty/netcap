@@ -58,10 +58,10 @@ shaper は設定を数値として読み、スクリプトとしては実行し�
 
 ### Windows の下りを絞るのはカーネルドライバ
 
-サードパーティのカーネルドライバ WinDivert 2.2.2 が Windows の端末に入るのは、同意したときだけ: 端末から打った
-`netcap on` の問いに `y`、`netcap on --yes`、または `netcap install <名前> --with-download`。netcap の鍵が漏れても入れられ
-ない。入れるのは forced command ではなく、あなた自身の ssh ログインを通すため。`netcap install <名前> --without-download`
-は外して、問いもやめる。なぜこれを選び、何を受け入れたか:
+サードパーティのカーネルドライバ WinDivert 2.2.2 が Windows の端末に入るのは、入れると決めたときだけ:
+`netcap install <名前> --with-download`。`netcap on` は入れない。netcap の鍵が漏れても入れられない。入れるのは
+forced command ではなく、あなた自身の ssh ログインを通すため。`netcap install <名前> --without-download` は外して、on が
+端末の名前を出すのもやめる。なぜこれを選び、何を受け入れたか:
 [docs/adr/0001-cap-download-on-windows.ja.md](docs/adr/0001-cap-download-on-windows.ja.md)。
 
 - netcap は同梱しない。インストーラが GitHub から公式のリリース zip を HTTPS で取ってきて、SHA-256 が `win/install.ps1` に

@@ -115,7 +115,7 @@ For the file format, see [docs/configuration.md](docs/configuration.md); for wha
 | Role | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | Controller (CLI) | ✅ | ✅ | ✅ |
-| Capped device | ✅ up & down (pf + dummynet) | ✅ up & down (tc) | ⚠️ upload (NetQosPolicy); download with WinDivert, which `netcap on` offers to install (x64; ARM64 is not supported, [#111](https://github.com/ken-ty/netcap/issues/111)) |
+| Capped device | ✅ up & down (pf + dummynet) | ✅ up & down (tc) | ⚠️ upload (NetQosPolicy); download with WinDivert, which `netcap install --with-download` installs (x64; ARM64 is not supported, [#111](https://github.com/ken-ty/netcap/issues/111)) |
 
 Feature by feature: [docs/platforms.md](docs/platforms.md).
 
@@ -132,7 +132,7 @@ Feature by feature: [docs/platforms.md](docs/platforms.md).
 ```text
 netcap status [<host>|all] [--json]         read the cap actually in effect
 netcap get    [<host>|all] [--json]         read the settings (default, boot behavior)
-netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]  apply a cap (flags apply this time only; --save makes them the default too; --for lifts it after that long; --yes: see below)
+netcap on     <host>|all [--up N --down N [--save]] [--for 30m]  apply a cap (flags apply this time only; --save makes them the default too; --for lifts it after that long)
 netcap off    <host>|all                    remove the cap (with boot=on, the default comes back at reboot)
 netcap set    <host>|all --up N --down N    change the default (a cap in effect keeps its values until the next on)
 netcap check  [<host>|all] [--bytes N] [--json]  measure (curl up/down + ping; --bytes: how much to transfer, up to 100 MB)
@@ -159,9 +159,9 @@ netcap --version                            also -V, or netcap version
 
 Values are Mbit/s and may be decimals. `0` is an error (nothing changes); to lift a cap, use `off`.
 
-A Windows device caps download only with WinDivert, a third-party kernel driver. Run from a terminal, `netcap on` asks
-before installing it; `--yes` installs it without asking, and `netcap install <name> --without-download` stops the
-question for that device. Elsewhere (`use`, `protect`, scripts) it caps upload only and says which devices.
+A Windows device caps download only with WinDivert, a third-party kernel driver, which `netcap install <name>
+--with-download` installs. Without it, `netcap on`, `use` and `protect` cap upload only and say which devices;
+`netcap install <name> --without-download` stops that note for a device.
 Why: [docs/adr/0001-cap-download-on-windows.md](docs/adr/0001-cap-download-on-windows.md).
 What happens on reboots, power loss, and with more than one controller: [docs/operations.md](docs/operations.md).
 

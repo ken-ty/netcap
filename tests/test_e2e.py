@@ -1010,10 +1010,10 @@ foreach ($line in [IO.File]::ReadAllLines('{script.with_suffix(".txt")}')) {{
             self.netcap("off", "self")
 
     # #108: install without a flag keeps the device's choice. --without-download removes WinDivert and records the
-    # refusal on the device, after which on does not install it even with --yes. On a device that has not decided,
-    # on --yes installs it and caps download
+    # refusal on the device. on never installs it, there or on a device that has not decided (which it names);
+    # install --with-download does
     @unittest.skipUnless(OS == "win", "WinDivert")
-    def test_67_without_download_declines_and_on_yes_installs(self):
+    def test_67_without_download_declines_and_on_never_installs(self):
         declined = Path(WIN_DIR) / "download.declined"
         self.netcap("on", "self", "--up", "2", "--down", "3")
         try:
@@ -1031,14 +1031,18 @@ foreach ($line in [IO.File]::ReadAllLines('{script.with_suffix(".txt")}')) {{
             r = self.row()
             self.assertEqual((r["state"], r["up_mbit"], r["down_src"], r["download"]), ("on", "2", "unsupported", "declined"), r)
             self.assertEqual(self.row("get")["download"], "declined")
-            out = self.netcap("on", "self", "--up", "2", "--down", "3", "--yes")
-            self.assertNotIn("installing WinDivert", out)
+            out = self.netcap("on", "self", "--up", "2", "--down", "3")
+            self.assertNotIn("download is not capped", out)
             self.assertFalse((Path(WD) / "WinDivert.dll").exists())
-            # A device that has not decided
+            # A device that has not decided: on names it, and still does not install WinDivert
             declined.unlink()
             self.assertEqual(self.row("get")["download"], "unset")
-            out = self.netcap("on", "self", "--up", "2", "--down", "3", "--yes")
-            self.assertIn("installing WinDivert on self", out)
+            out = self.netcap("on", "self", "--up", "2", "--down", "3")
+            self.assertIn("download is not capped on self", out)
+            self.assertFalse((Path(WD) / "WinDivert.dll").exists())
+            p = install(download="with")
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.netcap("on", "self", "--up", "2", "--down", "3")
             self.assertCap("on", "2", "3")
             self.assertEqual(self.row("get")["download"], "enabled")
             self.assertFalse(win_task("cleanup"))  # what is installed again stays

@@ -129,13 +129,13 @@ Each Windows device has a choice, kept on the device and shown in the `download`
 
 | download | How it got there | What `netcap on` does |
 | --- | --- | --- |
-| `unset` | the default | From a terminal, asks whether to install WinDivert; with `--yes`, installs it. Otherwise caps upload only and names the device |
-| `enabled` | `y` to that question, `on --yes`, or `netcap install <name> --with-download` | Caps download too |
-| `declined` | `netcap install <name> --without-download`, which also removes WinDivert | Caps upload only, without asking or naming the device |
+| `unset` | the default | Caps upload only and names the device, with the command below |
+| `enabled` | `netcap install <name> --with-download` | Caps download too |
+| `declined` | `netcap install <name> --without-download`, which also removes WinDivert | Caps upload only, without naming the device |
 
-`use` and `protect` never ask: they cap upload only on an `unset` device and name it. `netcap install <name>` without
+`use` and `protect` do the same. Only `install` installs WinDivert. `netcap install <name>` without
 either flag keeps the choice. By hand: `install.ps1 -WithDownload` or `-WithoutDownload`. Installing needs x64 Windows
-(ARM64 is not supported: [#111](https://github.com/ken-ty/netcap/issues/111)) and a connection to GitHub, and changes nothing when either is missing. Why it is asked for and what it costs:
+(ARM64 is not supported: [#111](https://github.com/ken-ty/netcap/issues/111)) and a connection to GitHub, and changes nothing when either is missing. Why it is opt-in and what it costs:
 [ADR 0001](adr/0001-cap-download-on-windows.md); what security software may say about it:
 [SECURITY.md](../SECURITY.md#download-capping-on-windows-is-a-kernel-driver).
 

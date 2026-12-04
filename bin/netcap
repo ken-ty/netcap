@@ -3,11 +3,11 @@
 
   netcap status [<host>|all] [--json]         read the real state (pf pipes / tc classes / QoS policy)
   netcap get    [<host>|all] [--json]         read the settings (default, boot behavior)
-  netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]
+  netcap on     <host>|all [--up N --down N [--save]] [--for 30m]
                                               apply a cap; flags apply this time only. --save: make them the
                                               default too (set, then on). --for: the device lifts it by itself
                                               after that long. A Windows device without WinDivert caps upload
-                                              only; on a terminal, on offers to install it (--yes: without asking)
+                                              only (netcap install <host> --with-download adds it)
   netcap off    <host>|all                    remove the cap
   netcap set    <host>|all --up N --down N    change the default (survives reboots). A cap in effect keeps its
                                               values until the next on
@@ -506,42 +506,10 @@ def apply_and_read(jobs, as_json, verbose, save=None, read="status"):
     return rc
 
 
-# --- WinDivert on demand (docs/adr/0001-cap-download-on-windows.md) -------------------------------------------------
-# A Windows device caps download only with WinDivert. on offers to install it where the device has not decided
-# (download=unset): it asks on a terminal, installs without asking with --yes, and otherwise caps upload only and says
-# so. A device installed with --without-download says download=declined, and nothing offers it there again.
-
-def interactive():
-    return sys.stdin.isatty() and sys.stderr.isatty() and not JSON and not QUIET
-
-
-def offer_windivert(hosts, yes):
-    win = [h for h in hosts if HOSTS[h]["os"] == "win"]
-    if not win or not (yes or interactive()):
-        return
-    for r in fan_out(win, "get"):
-        # An agent from before download= has no WinDivert either
-        if r.get("reach") != "ok" or r.get("download", "unset") != "unset":
-            continue
-        host = r["host"]
-        if not yes:
-            print(_("Capping download on {host} needs WinDivert (a third-party kernel driver, LGPL). Install it now? "
-                    "[y/N] ").format(host=host), end="", file=sys.stderr, flush=True)
-            if sys.stdin.readline().strip().lower() not in ("y", "yes"):
-                continue
-        say(_("installing WinDivert on {host}").format(host=host))
-        # The installer's output stays off stdout with --json
-        dest = HOSTS[host]["ssh"]
-        if run_device_script(dest, "win", "install.ps1", ["-WithDownload"], out=sys.stderr if JSON else None) != 0:
-            print(_("could not install WinDivert on {host} (see above); capping its upload only").format(host=host),
-                  file=sys.stderr)
-            continue
-        # As netcap install does: a key line an older netcap wrote gets the role line
-        if dest:
-            try:
-                authorize(dest, "win")
-            except SystemExit as e:
-                print(e.code, file=sys.stderr)
+# --- WinDivert (docs/adr/0001-cap-download-on-windows.md) ---------------------------------------------------------
+# A Windows device caps download only with WinDivert, which only netcap install puts there (--with-download).
+# on never installs it: it caps upload only and names the device, unless the device declined it
+# (install --without-download).
 
 
 def windivert_hint(rows):
@@ -550,9 +518,9 @@ def windivert_hint(rows):
     bare = [r["host"] for r in rows if r.get("reach") == "ok" and r.get("state") == "on"
             and r.get("down_src") == "unsupported" and r.get("download", "unset") == "unset"]
     if bare and not QUIET:
-        notice(_("download is not capped on {hosts}: no WinDivert there. To cap it: netcap on <host> --yes, or "
-                 "netcap install <name> --with-download. Not to be asked again: netcap install <name> "
-                 "--without-download").format(hosts=", ".join(bare)))
+        notice(_("download is not capped on {hosts}: no WinDivert there. To cap it: netcap install <name> "
+                 "--with-download. Not to be told again: netcap install <name> --without-download")
+               .format(hosts=", ".join(bare)))
 
 
 def load_profiles():
@@ -1608,11 +1576,11 @@ JA = {
 
   netcap status [<host>|all] [--json]         実際の状態を読む (pf のパイプ / tc のクラス / QoS ポリシー)
   netcap get    [<host>|all] [--json]         設定を読む (既定値、起動時の挙動)
-  netcap on     <host>|all [--up N --down N [--save]] [--for 30m] [--yes]
+  netcap on     <host>|all [--up N --down N [--save]] [--for 30m]
                                               上限をかける。--up/--down は今回だけ有効。--save: 既定値にも
                                               する (set してから on)。--for: その時間が経つと機器が自分で
-                                              外す。WinDivert の無い Windows の機器は上りだけ絞る。端末から
-                                              打つと入れるか聞く (--yes: 聞かずに入れる)
+                                              外す。WinDivert の無い Windows の機器は上りだけ絞る
+                                              (netcap install <host> --with-download で入る)
   netcap off    <host>|all                    上限を外す
   netcap set    <host>|all --up N --down N    既定値を変える (再起動後も残る)。かかっている上限は、次の on
                                               まで今の値のまま
@@ -1747,18 +1715,11 @@ tailscale の up/down ではなく on/off にしている。
         "この機器の agent は古くて対応していない: netcap install {host}",
     "the netcap key on this device does not allow unload-driver; netcap install {host} adds it to a key line netcap "
     "wrote": "この機器の netcap の鍵は unload-driver を許していない。netcap install {host} で、netcap が書いた鍵の行に足す",
-    "Capping download on {host} needs WinDivert (a third-party kernel driver, LGPL). Install it now? [y/N] ":
-        "{host} の下りを絞るには WinDivert (サードパーティのカーネルドライバ、LGPL) が要る。今入れる? [y/N] ",
-    "installing WinDivert on {host}": "{host} に WinDivert を入れる",
-    "could not install WinDivert on {host} (see above); capping its upload only":
-        "{host} に WinDivert を入れられなかった (上を参照)。上りだけ絞る",
-    "download is not capped on {hosts}: no WinDivert there. To cap it: netcap on <host> --yes, or netcap install <name> "
-    "--with-download. Not to be asked again: netcap install <name> --without-download":
-        "{hosts} は下りを絞っていない: WinDivert が無い。絞るには: netcap on <host> --yes か netcap install <name> "
-        "--with-download。もう聞かれないようにするには: netcap install <name> --without-download",
+    "download is not capped on {hosts}: no WinDivert there. To cap it: netcap install <name> --with-download. "
+    "Not to be told again: netcap install <name> --without-download":
+        "{hosts} は下りを絞っていない: WinDivert が無い。絞るには: netcap install <name> --with-download。"
+        "もう言われないようにするには: netcap install <name> --without-download",
     "unload-driver is for Windows devices: {host} is not one": "unload-driver は Windows の機器のためのもの: {host} は違う",
-    "win: install WinDivert, without asking, on a device that needs it to cap download":
-        "win: 下りを絞るのに WinDivert が要る機器へ、聞かずに入れる",
     "also list the low-level commands": "低レベルのコマンドも並べる",
     "win: unload the WinDivert driver now, instead of at the next reboot. The device refuses while a download cap is "
     "on or another program has WinDivert loaded":
@@ -1989,8 +1950,6 @@ def main():
     p.add_argument("--for", dest="for_", metavar="TIME",
                    help=_("the device lifts the cap by itself after this long: 30m, 2h, 1h30m (1m to 24h)"))
     p.add_argument("--save", action="store_true", help=_("also make --up/--down the default (set, then on)"))
-    p.add_argument("-y", "--yes", action="store_true",
-                   help=_("win: install WinDivert, without asking, on a device that needs it to cap download"))
     p.add_argument("values", nargs="*", help=argparse.SUPPRESS)  # to catch the old form
     p = sub.add_parser("off", help=_("remove the cap"))
     add_target(p)
@@ -2095,8 +2054,6 @@ def main():
     load_hosts(as_list=a.json and a.cmd in ("status", "get") and a.host in (None, "all"))
 
     if a.cmd in ("on", "set"):
-        if a.cmd == "on":
-            offer_windivert(resolve(a.host), a.yes)
         if a.cmd == "set":  # only the default: read it back, not the cap, which stays as it is
             rc = apply_and_read([(h, "set", args) for h in resolve(a.host)], a.json, a.verbose, read="get")
             if not a.json:
