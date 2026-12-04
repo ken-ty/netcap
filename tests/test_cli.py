@@ -141,6 +141,9 @@ FAKE_SSH = textwrap.dedent("""\
         print("ssh: Could not resolve hostname h-unreachable", file=sys.stderr); sys.exit(255)
     elif host == "h-nosudo":
         print("sudo: a password is required", file=sys.stderr); sys.exit(1)
+    elif host == "h-nosudoja":  # an agent that says it itself, on a device whose sudo speaks Japanese
+        print("sudo: パスワードが必要です", file=sys.stderr)
+        print("netcap-agent: no-sudo: this user may not run x on without a password", file=sys.stderr); sys.exit(1)
     elif host == "h-denied":
         print("netcap-agent: not allowed for this key: on", file=sys.stderr); sys.exit(77)
     elif host == "h-noagent":
@@ -252,11 +255,12 @@ class CLI(unittest.TestCase):
         self.assertNotEqual(self.netcap("-v").returncode, 0)  # a command is required
         self.assertIn("unrecognized arguments: --raw", self.netcap("status", "off", "--raw").stderr)
 
-    # docs/host-setup.md: Reading the table, reach
+    # docs/host-setup.md: Reading the table, reach. no-sudo comes from the agent's own words (nosudoja: sudo speaks
+    # Japanese there), or from sudo's English for an older agent (nosudo)
     def test_reach(self):
-        self.hosts("off", "unreachable", "nosudo", "denied", "noagent", "error")
+        self.hosts("off", "unreachable", "nosudo", "nosudoja", "denied", "noagent", "error")
         rows = {r["host"]: r["reach"] for r in json.loads(self.netcap("status", "all", "--json").stdout)}
-        self.assertEqual(rows, {"off": "ok", "unreachable": "unreachable", "nosudo": "no-sudo",
+        self.assertEqual(rows, {"off": "ok", "unreachable": "unreachable", "nosudo": "no-sudo", "nosudoja": "no-sudo",
                                 "denied": "denied", "noagent": "no-agent", "error": "error"})
 
     def test_reach_timeout(self):

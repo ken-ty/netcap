@@ -90,11 +90,24 @@ for a in "$@"; do
   # 0 is refused: dummynet reads bw 0 as unlimited, so "0" would silently lift the cap
   [[ "$a" =~ [1-9] ]] || deny "arguments must be greater than 0: $a"
 done
+# Run the shaper through sudo, in the C locale so that sudo speaks English whatever the device's language. When sudo
+# refuses, say so in our own words (no-sudo), so the controller never reads sudo's message
+sudo_netshape() {
+  local err rc=0
+  err=$(mktemp)
+  LC_ALL=C sudo -n "$NETSHAPE" "$@" 2>"$err" || rc=$?
+  cat "$err" >&2
+  if [ "$rc" -ne 0 ] && grep -qE '^sudo: (a password is required|a terminal is required)' "$err"; then
+    echo "netcap-agent: no-sudo: this user may not run $NETSHAPE $1 without a password (is sudoers installed?)" >&2
+  fi
+  rm -f "$err"
+  return "$rc"
+}
 if [ "$verb" = get ]; then
   # Add the agent's version to the key=value line
-  out=$(sudo -n "$NETSHAPE" get) || { rc=$?; printf '%s\n' "$out"; exit $rc; }
+  out=$(sudo_netshape get) || { rc=$?; printf '%s\n' "$out"; exit $rc; }
   printf '%s\n' "$out" | sed "1s/\$/ agent=$VERSION/"
   exit 0
 fi
 # ${a[@]+...}: bash 3.2 (macOS) treats an empty array as unset under set -u
-exec sudo -n "$NETSHAPE" "$verb" "$@" ${for_args[@]+"${for_args[@]}"}
+sudo_netshape "$verb" "$@" ${for_args[@]+"${for_args[@]}"} || exit $?
