@@ -207,7 +207,7 @@ class CLI(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "FAKE_SSH_LOG": str(self.log), "NETCAP_CONFIG_DIR": str(self.conf), "LC_ALL": "C",
                     "FAKE_STATE": str(self.state), "NETCAP_STATE_DIR": str(self.tmp / "netcap-state"),
-                    "FAKE_AGENT": cli_version()}
+                    "FAKE_AGENT": agent_version()}
 
     def hosts(self, *names, profiles=""):
         (self.conf / "hosts").write_text("".join(f"{n} mac h-{n}\n" for n in names))
@@ -1538,7 +1538,7 @@ class CLI(unittest.TestCase):
         keys.write_text("ssh-ed25519 AAAAmine me@laptop\n" + good + "\n")
         p = self.netcap("doctor", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+ok\s+" + re.escape(cli_version()) + r"\s+-\s*$")
+        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+ok\s+" + re.escape(agent_version()) + r"\s+-\s*$")
         self.assertRegex(p.stdout, r"(?m)^me\s+-\s+-\s+-\s+-\s+this machine")
         # -v shows the file it read and the options on the netcap key's line, then this controller
         p = self.netcap("doctor", "-v", env=env)
@@ -1567,7 +1567,7 @@ class CLI(unittest.TestCase):
         min_agent = load_netcap().MIN_AGENT
         (self.conf / "hosts").write_text("cur mac h-off\nold mac h-oldagent\nancient mac h-noversion\n")
         rows = {r["host"]: r for r in json.loads(self.netcap("status", "--json").stdout)}
-        self.assertEqual((rows["cur"]["agent"], rows["cur"]["update"]), (cli_version(), "none"))
+        self.assertEqual((rows["cur"]["agent"], rows["cur"]["update"]), (agent_version(), "none"))
         self.assertEqual((rows["old"]["agent"], rows["old"]["update"]), ("0.14.0", "required"))
         self.assertEqual((rows["ancient"]["agent"], rows["ancient"]["update"]), ("-", "required"))
         # Only the agents that did not say their version to status are asked with get
@@ -1578,7 +1578,7 @@ class CLI(unittest.TestCase):
         self.assertNotIn("The agent on", self.netcap("status", "-q").stdout)
         p = self.netcap("get")
         self.assertRegex(p.stdout, r"(?m)^old\s+ok\s.*\s0\.14\.0\s+required\s")
-        self.assertRegex(p.stdout, r"(?m)^cur\s+ok\s.*\s" + re.escape(cli_version()) + r"\s+-\s")
+        self.assertRegex(p.stdout, r"(?m)^cur\s+ok\s.*\s" + re.escape(agent_version()) + r"\s+-\s")
         env = self.doctor_env("old mac h-oldagent\n")
         (self.tmp / "remote" / ".ssh" / "authorized_keys").write_text(load_netcap().key_line("mac", self.PUB) + "\n")
         p = self.netcap("doctor", env=env)
@@ -1978,9 +1978,11 @@ class Stage(unittest.TestCase):
 
 
 @functools.lru_cache(maxsize=None)
-def cli_version():
-    """This CLI's version (a clone's: git describe), which the fake devices' agents say they are"""
-    return load_netcap().version()
+def agent_version():
+    """The version the fake devices' agents say: this CLI's, as netcap install writes it. A checkout without tags (the
+    unit job's in CI) has only a commit hash, which compares to nothing, so then the oldest agent the CLI works with"""
+    mod = load_netcap()
+    return mod.version() if mod.version_key(mod.version()) else mod.MIN_AGENT
 
 
 def load_netcap(path=NETCAP):

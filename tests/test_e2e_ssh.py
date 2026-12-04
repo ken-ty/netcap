@@ -13,6 +13,7 @@ Do not point it at a device you manage with that key.
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEST = os.environ.get("NETCAP_E2E_SSH")
 KEY = Path.home() / ".ssh" / "netcap"
+
+
+def expected_update(agent):
+    """What status says of an agent this CLI just installed: none, or unknown when the CLI runs from a checkout without
+    tags (its version, and so the agent's, is a commit hash)"""
+    return "none" if re.match(r"\d+\.\d+\.\d+", agent) else "unknown"
 
 
 def sh(*cmd, env=None):
@@ -84,7 +91,7 @@ class OverSsh(unittest.TestCase):
         self.assertEqual("netcap " + r["agent"], self.netcap("--version").strip())
         r = self.row()
         self.assertIn(" agent=", r["raw"].splitlines()[0], r)
-        self.assertEqual(r["update"], "none", r)
+        self.assertEqual(r["update"], expected_update(r["agent"]), r)
 
     # docs/host-setup.md: the netcap key gets only the agent, and the device keeps trusting your own key
     def test_01_key_runs_only_the_agent(self):
@@ -97,7 +104,7 @@ class OverSsh(unittest.TestCase):
 
     def test_02_doctor(self):
         r = json.loads(self.netcap("doctor", "dev", "--json"))[0]
-        self.assertEqual((r["reach"], r["key"], r["update"]), ("ok", "ok", "none"), r)
+        self.assertEqual((r["reach"], r["key"], r["update"]), ("ok", "ok", expected_update(r["agent"])), r)
 
     # Through the forced command and, on macOS / Linux, sudoers
     def test_03_on_and_off(self):
