@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 $Dir = 'C:\ProgramData\netcap'
 $Verbs = 'status', 'get', 'check', 'on', 'off', 'set', 'unload-driver'
 $ReadVerbs = 'status', 'get', 'check'
-# netcap install writes the CLI's version here, so get can report which agent is installed
+# netcap install writes the CLI's version here, so status and get can report which agent is installed
 $Version = '@VERSION@'
 if ($Version.StartsWith('@')) { $Version = 'unknown' }
 
@@ -85,9 +85,9 @@ foreach ($a in $rest) {
   # 0 is refused on every OS, as the CLI does
   if ($a -notmatch '[1-9]') { Deny "arguments must be greater than 0: $a" }
 }
-if ($verb -eq 'get') {
-  # Add the agent's version to the key=value line
-  $out = @(& (Join-Path $Dir 'netshape.ps1') get)
+if ($verb -in 'get', 'status') {
+  # Add the agent's version to the key=value line, so the controller can tell whether this agent should be updated
+  $out = @(& (Join-Path $Dir 'netshape.ps1') $verb)
   $rc = $LASTEXITCODE
   if ($out.Count -gt 0) { $out[0] = "$($out[0]) agent=$Version" }
   $out

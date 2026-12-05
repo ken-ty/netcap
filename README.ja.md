@@ -150,7 +150,7 @@ netcap uninstall <host> [--config-only]     この管理する側の鍵と登録
 netcap rename <old> <new>                   端末の名前を変える
 netcap export                               hosts と profiles を JSON で出す (鍵は含まない)
 netcap import <file|->                      それを読み戻す (--replace で上書き)
-netcap doctor [<host>|all] [--json]         各端末の netcap の鍵が forced command に固定されているか確かめる
+netcap doctor [<host>|all] [--json]         各端末の netcap の鍵 (forced command に固定されているか) と agent の版を確かめる
 netcap <command> -v                         表に出ない項目も表示する (-vv: 機器の生の出力も)
 netcap <command> -q                         結果だけを出す。進み具合・ヒント・注記は出さない
 netcap help [<command>|exit-codes]          -h と同じヘルプ。exit-codes は終了コードの意味の一覧

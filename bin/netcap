@@ -33,7 +33,7 @@
   netcap rename <old> <new>                   rename a device in hosts and profiles
   netcap export                               print hosts and profiles as JSON (no keys)
   netcap import <file|-> [--replace]          read them back, on this or another machine (--replace to overwrite)
-  netcap doctor [<host>|all] [--json]         check that each device's netcap key is pinned to its forced command
+  netcap doctor [<host>|all] [--json]         check each device's netcap key (pinned to its forced command) and its agent's version
   netcap <command> -v                         also show what the table leaves out (-vv: the raw output too)
   netcap <command> -q                         print only the result: no progress, hints, or notes
   netcap help [<command>|exit-codes]          the same help as -h; exit-codes lists what each exit status means
@@ -84,6 +84,8 @@ VERSION = "@VERSION@"
 # (export-subst in .gitattributes): v0.17.0, or "" for a commit with no tag. A clone keeps it as written.
 # git archive fills only the first describe placeholder in an archive, so keep this the only one
 ARCHIVE_VERSION = "$Format:%(describe:tags,match=v[0-9]*)$"
+# The oldest agent this CLI works with (docs/compatibility.md). A release that needs a newer agent raises it
+MIN_AGENT = "0.17.0"
 CONFIG_DIR = Path(os.environ.get("NETCAP_CONFIG_DIR")
                   or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "netcap")
 ROOT = Path(__file__).resolve().parent.parent
@@ -235,6 +237,55 @@ def version():
     except (OSError, subprocess.TimeoutExpired):
         pass
     return "unknown"
+
+
+def version_key(v):
+    """The x.y.z a version starts with, as numbers to compare (a clone's goes on with -N-gHASH), or None"""
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", v or "")
+    return tuple(int(n) for n in m.groups()) if m else None
+
+
+def agent_update(agent):
+    """Whether a device's agent should be updated: required (older than MIN_AGENT, or "-": from before agents said
+    their version), available (older than this CLI), none, or unknown (one installed by hand from a clone)"""
+    if agent == "-":
+        return "required"
+    v = version_key(agent)
+    if v is None:
+        return "unknown"
+    if v < version_key(MIN_AGENT):
+        return "required"
+    cli = version_key(version())
+    return "available" if cli and v < cli else "none"
+
+
+def add_update(rows, ask=False):
+    """Add agent and update to each device reached. A get row without agent is from an agent older than the agent
+    column ("-"). ask: for a status row without agent (an agent from before status said its version), ask get"""
+    missing = [r for r in rows if r.get("reach") == "ok" and "agent" not in r]
+    if ask and missing:
+        for r, g in zip(missing, fan_out([r["host"] for r in missing], "get")):
+            if g.get("reach") == "ok":
+                r["agent"] = g.get("agent", "-")
+    else:
+        for r in missing:
+            r["agent"] = "-"
+    for r in rows:
+        if r.get("reach") == "ok":
+            r["update"] = agent_update(r["agent"]) if "agent" in r else "unknown"
+    return rows
+
+
+def update_hints(rows, available=True):
+    """Name the devices whose agent should be updated. available=False: only those it must be"""
+    required = [r["host"] for r in rows if r.get("update") == "required"]
+    if required:
+        hint(_("\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update each with: "
+               "netcap install <name>").format(hosts=", ".join(required), min=MIN_AGENT))
+    newer = [r["host"] for r in rows if r.get("update") == "available"]
+    if available and newer:
+        hint(_("\nA newer agent ({version}) is available for: {hosts}. Update each with: netcap install <name>")
+             .format(version=version(), hosts=", ".join(newer)))
 
 
 class VersionAction(argparse.Action):
@@ -448,6 +499,9 @@ STATUS_COLS = [
     ("note", 0, note),
 ]
 
+# get and doctor: whether to update the agent (add_update). none shows as -, like a value that is not there
+UPDATE_COL = ("update", 10, lambda r: "-" if r.get("update") in (None, "none") else r["update"])
+
 GET_COLS = [
     ("host", 7, lambda r: r["host"]),
     ("reach", 12, lambda r: r.get("reach", "?")),
@@ -455,6 +509,7 @@ GET_COLS = [
      else f"{r['default_up']}/{r['default_down']} Mbit/s"),
     ("boot", 6, lambda r: fmt(r.get("boot"))),
     ("agent", 10, lambda r: fmt(r.get("agent"))),
+    UPDATE_COL,
     ("download", 9, lambda r: fmt(r.get("download"))),  # win: enabled / declined / unset (WinDivert)
     ("note", 0, note),
 ]
@@ -1415,6 +1470,8 @@ DOCTOR_COLS = [
     ("host", 7, lambda r: r["host"]),
     ("reach", 12, lambda r: r["reach"]),
     ("key", 13, lambda r: r["key"]),
+    ("agent", 10, lambda r: fmt(r.get("agent"))),
+    UPDATE_COL,
     ("note", 0, doctor_note),
 ]
 
@@ -1445,6 +1502,13 @@ def cmd_doctor(a):
     hosts = resolve(a.host, default_all=True)
     with ThreadPoolExecutor(max_workers=len(hosts)) as ex:
         rows = list(ex.map(one, hosts))
+    # Each agent's version, asked with the netcap key as get does. Like the key, only over ssh: this machine runs its
+    # agent directly, and status and get show its version
+    remote = [r for r in rows if HOSTS[r["host"]]["ssh"]]
+    if remote:
+        for r, g in zip(remote, add_update(fan_out([r["host"] for r in remote], "get"))):
+            if g.get("reach") == "ok":
+                r.update(agent=g["agent"], update=g["update"])
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
@@ -1460,7 +1524,8 @@ def cmd_doctor(a):
                 print("  " + key_line(HOSTS[r["host"]]["os"], pub))
             elif r["key"] == "missing":
                 print("\n" + _("{host}: the netcap key is not registered there. Run: netcap install {host}").format(host=r["host"]))
-    return rc_of(rows, ok=lambda r: r["key"] in ("ok", "-"))
+        update_hints(rows, available=False)
+    return rc_of(rows, ok=lambda r: r["key"] in ("ok", "-") and r.get("update") != "required")
 
 
 # --- unload-driver (a low-level command: netcap help --all) ---------------------------------------------------------
@@ -1638,7 +1703,7 @@ JA = {
   netcap rename <old> <new>                   hosts と profiles の機器名を変える
   netcap export                               hosts と profiles を JSON で出す (鍵は含まない)
   netcap import <file|-> [--replace]          それを読み戻す (この機械でも別の機械でも。--replace で上書き)
-  netcap doctor [<host>|all] [--json]         各端末の netcap の鍵が forced command に固定されているか確かめる
+  netcap doctor [<host>|all] [--json]         各端末の netcap の鍵 (forced command に固定されているか) と agent の版を確かめる
   netcap <command> -v                         表に出ない項目も表示する (-vv: 生の出力も)
   netcap <command> -q                         結果だけを出す。進み具合・ヒント・注記は出さない
   netcap help [<command>|exit-codes]          -h と同じヘルプ。exit-codes は終了コードの意味の一覧
@@ -1856,8 +1921,10 @@ tailscale の up/down ではなく on/off にしている。
         "{name} は hosts で別の機器の名前。別の名前にするか: netcap rename {name} <新しい名前>",
     "the uninstall on {where} failed (see above). To only forget it here: netcap uninstall {name} --config-only":
         "{where} からのアンインストールが失敗した (上の出力を参照)。こちらの登録だけ消すなら: netcap uninstall {name} --config-only",
-    "\nThe agent differs from this CLI ({version}) on: {hosts}. Update with: netcap install <name>":
-        "\nagent の版がこの CLI ({version}) と違う機器: {hosts}。更新するには: netcap install <名前>",
+    "\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update each with: netcap install <name>":
+        "\n{hosts} の agent はこの CLI には古すぎる ({min} 以降が要る)。1 台ずつ更新する: netcap install <名前>",
+    "\nA newer agent ({version}) is available for: {hosts}. Update each with: netcap install <name>":
+        "\n新しい agent ({version}) がある機器: {hosts}。1 台ずつ更新する: netcap install <名前>",
     "Name for this device in netcap (Enter for {default}): ": "netcap でのこの機器の名前 (Enter で {default}): ",
     "to register this machine's netcap key on each device: netcap install <name>":
         "この機械の netcap の鍵を各機器に登録するには: netcap install <名前>",
@@ -1886,7 +1953,7 @@ tailscale の up/down ではなく on/off にしている。
         "{route!r} は経路に使えない (Host 名か user@host。- で始めてはいけない)",
     "profile {profile} has an unknown device: {name}": "プロファイル {profile} に知らない機器がある: {name}",
     "bad value in profile {profile}: {name}={value!r}": "プロファイル {profile} の値が不正: {name}={value!r}",
-    "check that each device's netcap key is pinned to its forced command": "各端末の netcap の鍵が forced command に固定されているか確かめる",
+    "check each device's netcap key (pinned to its forced command) and its agent's version": "各端末の netcap の鍵 (forced command に固定されているか) と agent の版を確かめる",
     "this machine: netcap runs the agent directly, no key": "この機器: agent を直接動かすので鍵は使わない",
     "no netcap key on this machine yet ({key}). Register a device first: netcap install <name>":
         "この機械にはまだ netcap の鍵が無い ({key})。先に端末を登録する: netcap install <名前>",
@@ -2036,7 +2103,7 @@ def main():
     p = sub.add_parser("import", help=_("read hosts and profiles from an export"))
     p.add_argument("file", help=_("a file from netcap export, or - for stdin"))
     p.add_argument("--replace", action="store_true", help=_("overwrite existing hosts and profiles (keeps .bak copies)"))
-    p = sub.add_parser("doctor", help=_("check that each device's netcap key is pinned to its forced command"))
+    p = sub.add_parser("doctor", help=_("check each device's netcap key (pinned to its forced command) and its agent's version"))
     add_target(p, optional=True)
     p = sub.add_parser("help", help=_("show help for a command, or a topic: exit-codes"))
     p.add_argument("topic", nargs="?")
@@ -2104,17 +2171,12 @@ def main():
     if a.cmd == "off":
         return apply_and_read([(h, "off", []) for h in resolve(a.host)], a.json, a.verbose)
 
-    if a.cmd == "status":
-        return emit(fan_out(resolve(a.host, default_all=True), "status"), STATUS_COLS, a.json, a.verbose)
-
-    if a.cmd == "get":
-        rows = fan_out(resolve(a.host, default_all=True), "get")
-        rc = emit(rows, GET_COLS, a.json, a.verbose)
-        # Point out agents that differ from this CLI (only for a release CLI; a clone's version has a git suffix)
-        old = [r["host"] for r in rows if r.get("reach") == "ok" and r.get("agent") != version()]
-        if old and not a.json and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version()):
-            hint(_("\nThe agent differs from this CLI ({version}) on: {hosts}. Update with: netcap install <name>")
-                  .format(version=version(), hosts=", ".join(old)))
+    if a.cmd in ("status", "get"):
+        rows = add_update(fan_out(resolve(a.host, default_all=True), a.cmd), ask=a.cmd == "status")
+        rc = emit(rows, STATUS_COLS if a.cmd == "status" else GET_COLS, a.json, a.verbose)
+        if not a.json:
+            # status names only agents that must be updated; get, where the agent column is, also newer ones
+            update_hints(rows, available=a.cmd == "get")
         return rc
 
     if a.cmd == "check":

@@ -53,6 +53,12 @@ WIN_DIR = r"C:\ProgramData\netcap"
 WD = WIN_DIR + r"\windivert"
 
 
+def expected_update(agent):
+    """What status says of an agent this CLI just installed: none, or unknown when the CLI runs from a checkout without
+    tags (its version, and so the agent's, is a commit hash)"""
+    return "none" if re.match(r"\d+\.\d+\.\d+", agent) else "unknown"
+
+
 def sh(*cmd, env=None, input=None):
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, input=input)
 
@@ -201,6 +207,10 @@ class E2E(unittest.TestCase):
         self.assertIn("netcap off self", self.installed.stdout)
         # The agent reports the version of the CLI that installed it
         self.assertEqual("netcap " + self.row("get")["agent"], self.netcap("--version").strip())
+        # status says it itself, so the controller sees whether to update it without asking get (docs/compatibility.md)
+        r = self.row()
+        self.assertIn(" agent=", r["raw"].splitlines()[0], r)
+        self.assertEqual((r["agent"], r["update"]), (self.row("get")["agent"], expected_update(r["agent"])), r)
         if OS == "mac":
             self.assertIn("removed the old name (ken-ty-netshape)", self.installed.stdout)
             self.assertFalse(Path("/Library/PrivilegedHelperTools/ken-ty-netshape").exists())

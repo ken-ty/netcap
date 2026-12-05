@@ -213,6 +213,14 @@ class Release(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"refs/tags/v([\d.]+)\.", doc)), {tag})
                 self.assertEqual(set(re.findall(r"netcap-([\d.]+)\b", doc)), {tag})
 
+    def test_min_agent_is_not_below_the_table(self):
+        """docs/compatibility.md: the oldest agent the latest release works with is never below the CLI's MIN_AGENT.
+        A release that raises the table's minimum must raise MIN_AGENT too"""
+        key = lambda v: tuple(map(int, v.split(".")))
+        table = re.search(r"^\| [\d.]+ \| ([\d.]+) \|", read("docs/compatibility.md"), re.M).group(1)
+        code = re.search(r'^MIN_AGENT = "([\d.]+)"', read("bin/netcap"), re.M).group(1)
+        self.assertGreaterEqual(key(code), key(table))
+
     def test_changelog_has_the_release(self):
         """CONTRIBUTING.md Release: the version in the formula has its section, and Unreleased stays on top.
         Not "the second section": between the changelog PR and the formula bump, main is one version ahead"""

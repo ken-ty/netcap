@@ -32,7 +32,7 @@ NETSHAPE=$DIR/netcap-netshape
 CHECK=$DIR/netcap-check
 VERBS="status get check on off set"
 READ_VERBS="status get check"
-# netcap install writes the CLI's version here, so get can report which agent is installed
+# netcap install writes the CLI's version here, so status and get can report which agent is installed
 VERSION="@VERSION@"
 case "$VERSION" in @*) VERSION=unknown ;; esac
 
@@ -103,9 +103,9 @@ sudo_netshape() {
   rm -f "$err"
   return "$rc"
 }
-if [ "$verb" = get ]; then
-  # Add the agent's version to the key=value line
-  out=$(sudo_netshape get) || { rc=$?; printf '%s\n' "$out"; exit $rc; }
+if [ "$verb" = get ] || [ "$verb" = status ]; then
+  # Add the agent's version to the key=value line, so the controller can tell whether this agent should be updated
+  out=$(sudo_netshape "$verb") || { rc=$?; printf '%s\n' "$out"; exit $rc; }
   printf '%s\n' "$out" | sed "1s/\$/ agent=$VERSION/"
   exit 0
 fi

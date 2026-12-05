@@ -4,6 +4,7 @@
 """
 import argparse
 import ast
+import functools
 import importlib.machinery
 import importlib.util
 import json
@@ -60,7 +61,9 @@ FAKE_SSH = textwrap.dedent("""\
             if os.path.exists(f):
                 print(open(f).read(), end="")
             sys.exit(0)
-    ok = "netshape state={s} up_mbit={u} down_mbit={u} down_src=applied pipes=2 rules=2"
+    # The agent says its version to status and get: FAKE_AGENT, the CLI's own. h-oldagent and h-noversion are older
+    agent = " agent=" + os.environ["FAKE_AGENT"] if os.environ.get("FAKE_AGENT") else ""
+    ok = "netshape state={s} up_mbit={u} down_mbit={u} down_src=applied pipes=2 rules=2" + agent
     # Devices that keep their state in $FAKE_STATE/<host> ("off", "on UP DOWN", or "on UP DOWN left=SECONDS" for a
     # pending --for). check pings 40 ms when every other such device is capped, 400 ms otherwise. <host>.gone makes
     # the device unreachable, <host>.fail makes on and off fail, <host>.deny makes the agent refuse on and off (a key
@@ -91,9 +94,11 @@ FAKE_SSH = textwrap.dedent("""\
             s = open(st).read().split() if os.path.exists(st) else ["off"]
             if s[0] == "on":
                 timer = " until=1900000000 " + s[3] if len(s) > 3 else " until=- left=-"
-                print(f"netshape state=on up_mbit={s[1]} down_mbit={s[2]} down_src=applied" + timer)
+                print(f"netshape state=on up_mbit={s[1]} down_mbit={s[2]} down_src=applied" + timer + agent)
             else:
-                print("netshape state=off up_mbit=- down_mbit=- down_src=applied until=- left=-")
+                print("netshape state=off up_mbit=- down_mbit=- down_src=applied until=- left=-" + agent)
+        elif verb == "get":
+            print("netshape default_up=1 default_down=1 boot=off conf=none" + agent)
         elif verb == "check":
             if os.path.exists(st + ".slow"):
                 time.sleep(3)
@@ -118,20 +123,21 @@ FAKE_SSH = textwrap.dedent("""\
         print(ok.format(s="partial", u="-"))
     elif host == "h-win":  # a Windows device installed with --with-download: WinDivert caps download (#108)
         if " get" in cmd:
-            print("netshape default_up=1 default_down=1 boot=keep conf=none agent=0.13.0 download=enabled")
+            print("netshape default_up=1 default_down=1 boot=keep conf=none download=enabled" + agent)
         elif " unload-driver" in cmd:
             print("netshape driver=unloaded")
         else:
             print("netshape state=on up_mbit=2 down_mbit=3 down_src=windivert shaper=running download=enabled "
-                  "policies=13 until=- left=-")
+                  "policies=13 until=- left=-" + agent)
     elif host in ("h-winbare", "h-windecl"):  # Windows without WinDivert: undecided, or declined (--without-download)
         choice = "unset" if host == "h-winbare" else "declined"
         if " get" in cmd:
-            print(f"netshape default_up=1 default_down=1 boot=keep conf=none agent=0.13.0 download={choice}")
+            print(f"netshape default_up=1 default_down=1 boot=keep conf=none download={choice}" + agent)
         elif " on" in cmd:
             print("netshape ON  up=1Mbit/s down=unsupported")
         elif " status" in cmd:
-            print(f"netshape state=on up_mbit=1 down_mbit=- down_src=unsupported download={choice} policies=13 until=- left=-")
+            print(f"netshape state=on up_mbit=1 down_mbit=- down_src=unsupported download={choice} policies=13 until=- left=-"
+                  + agent)
     elif host == "h-winnoagent":  # no agent, and PowerShell says so in Japanese. Asked, Test-Path says False
         if "netcap-probe" in cmd:
             print("netcap-probe agent=False")
@@ -168,6 +174,14 @@ FAKE_SSH = textwrap.dedent("""\
         print("\\x1b[1Aspoofed\\x07 note", file=sys.stderr); sys.exit(3)
     elif host == "h-slow":
         time.sleep(5)
+    elif host == "h-oldagent":  # 0.14.0: says its version to get, not yet to status
+        print("netshape default_up=1 default_down=1 boot=off conf=none agent=0.14.0" if " get" in cmd
+              else "netshape state=off up_mbit=- down_mbit=- down_src=none pipes=0 rules=0")
+    elif host == "h-noversion":  # from before agents said their version
+        print("netshape default_up=1 default_down=1 boot=off conf=none" if " get" in cmd
+              else "netshape state=off up_mbit=- down_mbit=- down_src=none pipes=0 rules=0")
+    elif " get" in cmd:  # any other device (doctor's)
+        print("netshape default_up=1 default_down=1 boot=off conf=none" + agent)
     """)
 
 
@@ -192,7 +206,8 @@ class CLI(unittest.TestCase):
         self.state.mkdir()
         self.env = {**os.environ, "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "FAKE_SSH_LOG": str(self.log), "NETCAP_CONFIG_DIR": str(self.conf), "LC_ALL": "C",
-                    "FAKE_STATE": str(self.state), "NETCAP_STATE_DIR": str(self.tmp / "netcap-state")}
+                    "FAKE_STATE": str(self.state), "NETCAP_STATE_DIR": str(self.tmp / "netcap-state"),
+                    "FAKE_AGENT": agent_version()}
 
     def hosts(self, *names, profiles=""):
         (self.conf / "hosts").write_text("".join(f"{n} mac h-{n}\n" for n in names))
@@ -1523,8 +1538,8 @@ class CLI(unittest.TestCase):
         keys.write_text("ssh-ed25519 AAAAmine me@laptop\n" + good + "\n")
         p = self.netcap("doctor", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+ok\s*$")
-        self.assertRegex(p.stdout, r"(?m)^me\s+-\s+-\s+this machine")
+        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+ok\s+" + re.escape(agent_version()) + r"\s+-\s*$")
+        self.assertRegex(p.stdout, r"(?m)^me\s+-\s+-\s+-\s+-\s+this machine")
         # -v shows the file it read and the options on the netcap key's line, then this controller
         p = self.netcap("doctor", "-v", env=env)
         self.assertIn("\n=== box\n", p.stdout)
@@ -1536,7 +1551,7 @@ class CLI(unittest.TestCase):
         keys.write_text(self.PUB + "\n")
         p = self.netcap("doctor", "box", env=env)
         self.assertEqual(p.returncode, 1)
-        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+unrestricted\s+~/.ssh/authorized_keys$")
+        self.assertRegex(p.stdout, r"(?m)^box\s+ok\s+unrestricted\s+\S+\s+-\s+~/.ssh/authorized_keys$")
         self.assertIn("WARNING: box", p.stdout)
         self.assertIn("\n  " + good + "\n", p.stdout)
         # Not registered
@@ -1546,13 +1561,50 @@ class CLI(unittest.TestCase):
         self.assertIn("Run: netcap install box", p.stdout)
         self.assertEqual(json.loads(self.netcap("doctor", "box", "--json", env=env).stdout)[0]["key"], "missing")
 
+    # docs/compatibility.md: the CLI knows the oldest agent it works with. status and get say for each device whether
+    # its agent should be updated, and name the ones that must be; doctor fails for them
+    def test_agent_update(self):
+        min_agent = load_netcap().MIN_AGENT
+        (self.conf / "hosts").write_text("cur mac h-off\nold mac h-oldagent\nancient mac h-noversion\n")
+        rows = {r["host"]: r for r in json.loads(self.netcap("status", "--json").stdout)}
+        self.assertEqual((rows["cur"]["agent"], rows["cur"]["update"]), (agent_version(), "none"))
+        self.assertEqual((rows["old"]["agent"], rows["old"]["update"]), ("0.14.0", "required"))
+        self.assertEqual((rows["ancient"]["agent"], rows["ancient"]["update"]), ("-", "required"))
+        # Only the agents that did not say their version to status are asked with get
+        self.assertEqual(sorted(re.findall(r"(?m)^(h-\S+) \S+ get$", self.log.read_text())), ["h-noversion", "h-oldagent"])
+        p = self.netcap("status")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"The agent on old, ancient is too old for this CLI, which needs {min_agent} or later", p.stdout)
+        self.assertNotIn("The agent on", self.netcap("status", "-q").stdout)
+        p = self.netcap("get")
+        self.assertRegex(p.stdout, r"(?m)^old\s+ok\s.*\s0\.14\.0\s+required\s")
+        self.assertRegex(p.stdout, r"(?m)^cur\s+ok\s.*\s" + re.escape(agent_version()) + r"\s+-\s")
+        env = self.doctor_env("old mac h-oldagent\n")
+        (self.tmp / "remote" / ".ssh" / "authorized_keys").write_text(load_netcap().key_line("mac", self.PUB) + "\n")
+        p = self.netcap("doctor", env=env)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("The agent on old is too old", p.stdout)
+
+    def test_agent_update_states(self):
+        mod = load_netcap()
+        cases = {"0.18.2": "none", "0.19.0": "none", "0.18.2-3-gabc": "none", "0.18.1": "available",
+                 "0.17.0": "available", "0.16.9": "required", "-": "required", "unknown": "unknown"}
+        with mock.patch.object(mod, "version", return_value="0.18.2"), mock.patch.object(mod, "MIN_AGENT", "0.17.0"):
+            for agent, want in cases.items():
+                with self.subTest(agent=agent):
+                    self.assertEqual(mod.agent_update(agent), want)
+        # A CLI run from a clone compares the x.y.z its version starts with
+        with mock.patch.object(mod, "version", return_value="0.18.2-4-gdef-dirty"):
+            self.assertEqual(mod.agent_update("0.18.1"), "available")
+            self.assertEqual(mod.agent_update("0.18.2"), "none")
+
     def test_doctor_windows_and_unreachable(self):
         env = self.doctor_env("gpc win h-gpc\ndown mac h-unreachable\n")
         (self.tmp / "remote" / "administrators_authorized_keys").write_text(
             load_netcap().key_line("win", self.PUB) + "\r\n")
         p = self.netcap("doctor", env=env)
         self.assertEqual(p.returncode, 3)  # the only device not checked was out of reach: try again later
-        self.assertRegex(p.stdout, r"(?m)^gpc\s+ok\s+ok\s*$")
+        self.assertRegex(p.stdout, r"(?m)^gpc\s+ok\s+ok\s+\S+\s+-\s*$")
         self.assertRegex(p.stdout, r"(?m)^down\s+unreachable\s+\?\s")
         # A device without the key is a failure whatever else is out of reach
         (self.tmp / "remote" / "administrators_authorized_keys").write_text("")
@@ -1923,6 +1975,14 @@ class Stage(unittest.TestCase):
                 if f.is_file():
                     self.assertNotIn(b"\r", f.read_bytes(), f)
         self.assertIn(b"9.9.9", (out / "mac" / "netcap-agent").read_bytes())
+
+
+@functools.lru_cache(maxsize=None)
+def agent_version():
+    """The version the fake devices' agents say: this CLI's, as netcap install writes it. A checkout without tags (the
+    unit job's in CI) has only a commit hash, which compares to nothing, so then the oldest agent the CLI works with"""
+    mod = load_netcap()
+    return mod.version() if mod.version_key(mod.version()) else mod.MIN_AGENT
 
 
 def load_netcap(path=NETCAP):
