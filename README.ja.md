@@ -146,6 +146,7 @@ netcap protect <host> [--up N --down N] [--load MB] [--for 30m]  ほかの全端
 netcap protect --off [<host>]               各端末を元の状態に戻す (<host>: その 1 台だけ)
 netcap protect [--json]                     protect が効いているか、どの端末を守っているか、いつまでかを見せる
 netcap install [<name>] [--ssh DEST] [--boot on|off] [--with-download|--without-download]  端末に agent を入れて登録する (--boot on: 起動時に絞る)
+netcap upgrade [<host>|all]                 CLI より古い各端末の agent を更新する (設定はそのまま)
 netcap uninstall <host> [--config-only]     この管理する側の鍵と登録を外す (agent は最後の 1 つと一緒に外れる)
 netcap rename <old> <new>                   端末の名前を変える
 netcap export                               hosts と profiles を JSON で出す (鍵は含まない)

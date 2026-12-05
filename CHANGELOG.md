@@ -10,6 +10,9 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### Added
 
+- `netcap upgrade [<host>|all]` updates the agent on each device older than the CLI, one at a time, and keeps its boot
+  behavior and WinDivert choice. `netcap install <name>` set the boot behavior again, so updating a device that capped
+  at boot needed `--boot on`. `status`, `get`, and `doctor` now point to it (#157)
 - `netcap status`, `get`, and `doctor` say whether each device's agent should be updated: `update` in `--json` is
   `required` (older than this CLI works with), `available` (older than the CLI), `none`, or `unknown`. `status` and
   `doctor` name the devices whose agent must be updated, and `get` also those with a newer one available. The CLI now

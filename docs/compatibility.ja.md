@@ -12,7 +12,7 @@
 
 - 1.0 より前は、マイナーリリース (0.x.0) が新しい agent を必要とすることがある。パッチリリース (0.x.y) は必要としない
 - 新しい agent が要るリリースは、下の表の下限と `bin/netcap` の `MIN_AGENT` を上げ、タグのメッセージにもそう書く。
-  各端末は `netcap install <名前>` で更新する
+  各端末は `netcap upgrade` で更新する
 - CLI は下限を知っている。`netcap status`・`get`・`doctor` は agent が下限より古い端末を挙げ、`get` は CLI より古い
   端末も挙げる ([host-setup.ja.md](host-setup.ja.md#agent-と-update--agent-の版と更新するかどうか))
 

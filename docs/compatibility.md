@@ -10,7 +10,7 @@ each CLI release works with.
 
 - Before 1.0, a minor release (0.x.0) may need a newer agent. A patch release (0.x.y) does not
 - When a release needs a newer agent, it raises the minimum in the table below and `MIN_AGENT` in `bin/netcap`, and
-  says so in its tag message. Update each device with `netcap install <name>`
+  says so in its tag message. Update the devices with `netcap upgrade`
 - The CLI knows the minimum. `netcap status`, `get`, and `doctor` name each device whose agent is older than it, and
   `get` also those older than the CLI itself ([host-setup.md](host-setup.md#agent-and-update--the-agents-version-and-whether-to-update-it))
 

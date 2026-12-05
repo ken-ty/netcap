@@ -24,8 +24,9 @@ CLI は ssh 越しに端末側の agent を叩き、agent が動詞と引数を�
 5. `hosts` に端末を足す。コマンドラインで名前を渡さなければ、端末から流したときだけ 1 回聞く。そうでなければ
    `me` か ssh の宛先を名前にする
 
-更新は `netcap install <名前>` をもう一度流す。起動時の挙動も設定し直す (渡さなければ `--boot off`) ので、
-`--boot on` だった端末には `--boot on` を付ける。Windows の端末の WinDivert の選択 (下記) はフラグなしで残る。`netcap status` は agent を
+agent の更新は `netcap upgrade` を流す (1 台だけなら `netcap upgrade <名前>`)。agent が CLI より古い端末を 1 台ずつ
+更新し、起動時の挙動と WinDivert の選択 (下記) はそのまま残す。sudo が端末ごとにパスワードを聞くことがある。
+`netcap install <名前>` でも 1 台を更新できるが、起動時の挙動を設定し直す (渡さなければ `--boot off`)。`netcap status` は agent を
 更新しなければならない端末を挙げ、`netcap get` は各端末の版を出す ([agent と update](#agent-と-update--agent-の版と更新するかどうか))。
 CLI の各リリースがどの版の agent と動くかは [compatibility.ja.md](compatibility.ja.md) にある。
 `netcap uninstall <名前>` で、この管理する側が足したものを戻す。agent は最後の管理する側と一緒に外れる
@@ -239,7 +240,7 @@ forced command を素通りするため。
 
 | update | 意味 |
 | --- | --- |
-| `required` | この CLI が動く下限の agent ([compatibility.ja.md](compatibility.ja.md)) より古い。`status`・`get`・`doctor` がその端末を挙げる。`netcap install <名前>` を流す |
+| `required` | この CLI が動く下限の agent ([compatibility.ja.md](compatibility.ja.md)) より古い。`status`・`get`・`doctor` がその端末を挙げる。`netcap upgrade` を流す |
 | `available` | この CLI と動くが、CLI より古い。`get` がその端末を挙げる |
 | `none` (表では `-`) | CLI と同じか、それより新しい |
 | `unknown` | 版が `unknown` |

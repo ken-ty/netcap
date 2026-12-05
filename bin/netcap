@@ -28,12 +28,15 @@
                                               (mac / linux): apply the default cap at boot. --with-download
                                               (win): also cap download, with WinDivert fetched from its release;
                                               --without-download: remove it, and on stops offering it
+  netcap upgrade [<host>|all]                 update the agent on each device older than this CLI, keeping its
+                                              boot behavior and WinDivert choice. sudo may ask each for its password
   netcap uninstall <host> [--config-only]     remove this controller's key and registration (the agent goes
                                               with the last). --config-only: only forget it here
   netcap rename <old> <new>                   rename a device in hosts and profiles
   netcap export                               print hosts and profiles as JSON (no keys)
   netcap import <file|-> [--replace]          read them back, on this or another machine (--replace to overwrite)
-  netcap doctor [<host>|all] [--json]         check each device's netcap key (pinned to its forced command) and its agent's version
+  netcap doctor [<host>|all] [--json]         check each device's netcap key (pinned to its forced command) and its
+                                              agent's version
   netcap <command> -v                         also show what the table leaves out (-vv: the raw output too)
   netcap <command> -q                         print only the result: no progress, hints, or notes
   netcap help [<command>|exit-codes]          the same help as -h; exit-codes lists what each exit status means
@@ -280,11 +283,11 @@ def update_hints(rows, available=True):
     """Name the devices whose agent should be updated. available=False: only those it must be"""
     required = [r["host"] for r in rows if r.get("update") == "required"]
     if required:
-        hint(_("\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update each with: "
-               "netcap install <name>").format(hosts=", ".join(required), min=MIN_AGENT))
+        hint(_("\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update them with: "
+               "netcap upgrade").format(hosts=", ".join(required), min=MIN_AGENT))
     newer = [r["host"] for r in rows if r.get("update") == "available"]
     if available and newer:
-        hint(_("\nA newer agent ({version}) is available for: {hosts}. Update each with: netcap install <name>")
+        hint(_("\nA newer agent ({version}) is available for: {hosts}. Update them with: netcap upgrade")
              .format(version=version(), hosts=", ".join(newer)))
 
 
@@ -1314,17 +1317,12 @@ def cmd_install(a):
     if (a.with_download or a.without_download) and os_ != "win":
         usage_error(_("--with-download and --without-download are for Windows devices; macOS and Linux cap download "
                       "without WinDivert"))
-    where = dest or _("this machine")
-    say(_("installing the agent on {where} ({os})").format(where=where, os=os_))
     if os_ == "win":
         args = ["-WithDownload"] if a.with_download else ["-WithoutDownload"] if a.without_download else []
     else:
         args = ["--boot", a.boot]
-    if run_device_script(dest, os_, "install.ps1" if os_ == "win" else "install.sh", args) != 0:
-        sys.exit(_("the install on {where} failed (see above)").format(where=where))
-    if dest is not None:
-        say(_("registering the netcap key on {dest}").format(dest=dest))
-        authorize(dest, os_)
+    if install_agent(dest, os_, args) != 0:
+        sys.exit(_("the install on {where} failed (see above)").format(where=dest or _("this machine")))
     if name not in HOSTS:
         path = CONFIG_DIR / "hosts"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1339,6 +1337,46 @@ def cmd_install(a):
     if not a.json:
         hint(_("\nTry it:  netcap on {name} --up 2 --down 2 --for 10m\nUndo:    netcap off {name}").format(name=name))
     return rc
+
+
+def install_agent(dest, os_, args, out=None):
+    """Run the device's installer and, for a device over ssh, register the netcap key there (install and upgrade).
+    Returns the installer's exit status"""
+    say(_("installing the agent on {where} ({os})").format(where=dest or _("this machine"), os=os_))
+    rc = run_device_script(dest, os_, "install.ps1" if os_ == "win" else "install.sh", args, out=out)
+    if rc == 0 and dest is not None:
+        say(_("registering the netcap key on {dest}").format(dest=dest))
+        authorize(dest, os_)
+    return rc
+
+
+def cmd_upgrade(a):
+    """docs/host-setup.md: update the agent on each device whose agent is not as new as this CLI, keeping its boot
+    behavior and WinDivert choice, then read each one back. One device at a time: sudo may ask each for its password"""
+    load_hosts()
+    hosts = resolve(a.host, default_all=True)
+    failed = []
+    for r in add_update(fan_out(hosts, "get")):
+        name, h = r["host"], HOSTS[r["host"]]
+        if r.get("reach") != "ok":
+            notice(_("{name}: not updated ({reach}; see netcap get {name})").format(name=name, reach=r.get("reach")))
+            continue
+        if r["update"] == "none":
+            say(_("{name}: the agent is already {version}").format(name=name, version=r["agent"]))
+            continue
+        say(_("{name}: updating the agent from {old} to {new}").format(name=name, old=r["agent"], new=version()))
+        # install.sh sets the boot behavior again, so pass the device's own; install.ps1 keeps the WinDivert choice
+        args = [] if h["os"] == "win" else ["--boot", "on" if r.get("boot") == "on" else "off"]
+        if install_agent(h["ssh"], h["os"], args, out=sys.stderr if a.json else None) != 0:
+            failed.append(name)
+    rows = add_update(fan_out(hosts, "get"))
+    emit(rows, GET_COLS, a.json, a.verbose)
+    if not a.json:
+        update_hints(rows)
+    if failed:
+        notice(_("the update failed on {hosts} (see above)").format(hosts=", ".join(failed)))
+        return FAIL
+    return rc_of(rows, ok=lambda r: r.get("reach") == "ok" and r.get("update") != "required")
 
 
 def others_use_the_agent(dest, os_):
@@ -1698,12 +1736,15 @@ JA = {
                                               起動時に既定の上限をかける。--with-download (win): 下りも絞る
                                               (WinDivert をそのリリースから取ってくる)。--without-download:
                                               それを外し、on が勧めるのもやめる
+  netcap upgrade [<host>|all]                 CLI より古い各端末の agent を更新する。起動時の挙動と WinDivert の
+                                              選択はそのまま。sudo が端末ごとにパスワードを聞くことがある
   netcap uninstall <host> [--config-only]     この管理する側の鍵と登録を外す (agent は最後の 1 つと一緒に外れる)。
                                               --config-only: こちらの登録だけ消す
   netcap rename <old> <new>                   hosts と profiles の機器名を変える
   netcap export                               hosts と profiles を JSON で出す (鍵は含まない)
   netcap import <file|-> [--replace]          それを読み戻す (この機械でも別の機械でも。--replace で上書き)
-  netcap doctor [<host>|all] [--json]         各端末の netcap の鍵 (forced command に固定されているか) と agent の版を確かめる
+  netcap doctor [<host>|all] [--json]         各端末の netcap の鍵 (forced command に固定されているか) と agent の
+                                              版を確かめる
   netcap <command> -v                         表に出ない項目も表示する (-vv: 生の出力も)
   netcap <command> -q                         結果だけを出す。進み具合・ヒント・注記は出さない
   netcap help [<command>|exit-codes]          -h と同じヘルプ。exit-codes は終了コードの意味の一覧
@@ -1921,10 +1962,16 @@ tailscale の up/down ではなく on/off にしている。
         "{name} は hosts で別の機器の名前。別の名前にするか: netcap rename {name} <新しい名前>",
     "the uninstall on {where} failed (see above). To only forget it here: netcap uninstall {name} --config-only":
         "{where} からのアンインストールが失敗した (上の出力を参照)。こちらの登録だけ消すなら: netcap uninstall {name} --config-only",
-    "\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update each with: netcap install <name>":
-        "\n{hosts} の agent はこの CLI には古すぎる ({min} 以降が要る)。1 台ずつ更新する: netcap install <名前>",
-    "\nA newer agent ({version}) is available for: {hosts}. Update each with: netcap install <name>":
-        "\n新しい agent ({version}) がある機器: {hosts}。1 台ずつ更新する: netcap install <名前>",
+    "\nThe agent on {hosts} is too old for this CLI, which needs {min} or later. Update them with: netcap upgrade":
+        "\n{hosts} の agent はこの CLI には古すぎる ({min} 以降が要る)。更新する: netcap upgrade",
+    "\nA newer agent ({version}) is available for: {hosts}. Update them with: netcap upgrade":
+        "\n新しい agent ({version}) がある機器: {hosts}。更新する: netcap upgrade",
+    "{name}: not updated ({reach}; see netcap get {name})": "{name}: 更新していない ({reach}。netcap get {name} を参照)",
+    "{name}: the agent is already {version}": "{name}: agent はもう {version}",
+    "{name}: updating the agent from {old} to {new}": "{name}: agent を {old} から {new} に更新する",
+    "the update failed on {hosts} (see above)": "{hosts} の更新が失敗した (上の出力を参照)",
+    "update the agent on each device older than this CLI, keeping its boot behavior and WinDivert choice":
+        "CLI より古い各端末の agent を更新する。起動時の挙動と WinDivert の選択はそのまま",
     "Name for this device in netcap (Enter for {default}): ": "netcap でのこの機器の名前 (Enter で {default}): ",
     "to register this machine's netcap key on each device: netcap install <name>":
         "この機械の netcap の鍵を各機器に登録するには: netcap install <名前>",
@@ -2093,6 +2140,9 @@ def main():
     dl.add_argument("--without-download", action="store_true",
                     help=_("win: remove WinDivert, and record on the device that on should not offer it. Without "
                            "either flag, the device keeps its choice"))
+    p = sub.add_parser("upgrade", help=_("update the agent on each device older than this CLI, keeping its boot "
+                                         "behavior and WinDivert choice"))
+    add_target(p, optional=True)
     p = sub.add_parser("uninstall", help=_("remove the agent from a device and forget it"))
     p.add_argument("name", metavar="<host>")
     p.add_argument("--config-only", action="store_true", help=_("only forget it here (for a device that is gone)"))
@@ -2148,8 +2198,8 @@ def main():
     if a.cmd == "check" and a.bytes is not None and not (
             a.bytes.isascii() and a.bytes.isdigit() and 1 <= int(a.bytes) <= 100000000):
         usage_error(_("--bytes takes 1 to 100000000: {value}").format(value=a.bytes))  # the agent refuses more (#91)
-    commands = {"protect": cmd_protect, "install": cmd_install, "uninstall": cmd_uninstall, "rename": cmd_rename,
-                "export": cmd_export, "import": cmd_import, "doctor": cmd_doctor, "unload-driver": cmd_unload_driver}
+    commands = {"protect": cmd_protect, "install": cmd_install, "upgrade": cmd_upgrade, "uninstall": cmd_uninstall,
+                "rename": cmd_rename, "export": cmd_export, "import": cmd_import, "doctor": cmd_doctor, "unload-driver": cmd_unload_driver}
     if a.cmd in commands:
         return commands[a.cmd](a)
     load_hosts(as_list=a.json and a.cmd in ("status", "get") and a.host in (None, "all"))
