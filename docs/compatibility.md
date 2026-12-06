@@ -25,6 +25,7 @@ Raise the minimum when a release changes any of these:
 
 | CLI | Oldest agent | Notes |
 | --- | --- | --- |
+| 0.18.0 | 0.17.0 | The agent adds `agent=` to its `status` line. An older agent's `status` line has no version, so the CLI asks `get` for it. Update with `netcap upgrade` |
 | 0.17.1 | 0.17.0 | The device side is unchanged since 0.17.0 |
 | 0.17.0 | 0.17.0 | The key line names a role (`--allow full`), which only an agent from this release reads; the shaper's `set` leaves a cap in effect alone; the agent says `no-sudo` itself. An older agent with the key line it came with still answers every verb this CLI sends, but its `set` applies the new values to a cap in effect at once, and a refusal from sudo in another language reads `error`. Update with `netcap install <name>` |
 | 0.16.0 | 0.11.0 | The device side is unchanged since 0.15.0; `profile set` and `profile rm` only edit the profiles file |

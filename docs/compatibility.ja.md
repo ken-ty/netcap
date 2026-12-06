@@ -27,6 +27,7 @@
 
 | CLI | 下限の agent | 備考 |
 | --- | --- | --- |
+| 0.18.0 | 0.17.0 | agent は `status` の行にも `agent=` を付ける。古い agent の `status` の行には版が無いので、CLI が `get` で聞く。`netcap upgrade` で更新する |
 | 0.17.1 | 0.17.0 | 端末側は 0.17.0 から変わっていない |
 | 0.17.0 | 0.17.0 | 鍵の行は役割 (`--allow full`) を書き、それを読めるのはこのリリースの agent だけ。shaper の `set` はかかっている上限に触れず、agent は `no-sudo` を自分で返す。古い agent も、一緒に入った鍵の行のままならこの CLI が送る動詞すべてに答えるが、`set` はかかっている上限にも新しい値をすぐ当て、英語以外の sudo の断りは `error` と出る。`netcap install <name>` で更新する |
 | 0.16.0 | 0.11.0 | 端末側は 0.15.0 から変わっていない。`profile set` と `profile rm` は profiles ファイルを書き換えるだけ |
