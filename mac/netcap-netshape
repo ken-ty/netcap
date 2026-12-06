@@ -218,8 +218,10 @@ timer_fields() {
 
 # Print pipe 1's bandwidth in Mbit/s. Empty if absent.
 #   00001:   1.000 Mbit/s    0 ms   20 sl. ...   /   00001: unlimited ...
-# macOS dnctl omits the header line for every pipe after the first (`pipe 2 show` is empty,
-# `-s list` segfaults; measured on MBP 2026-09-21). So only pipe 1 is readable.
+# macOS dnctl stops listing after the first pipe that has carried traffic: it steps over each of that pipe's queues
+# 8 bytes too far (q_time is 64-bit in its struct dn_flow_queue, 32-bit in the kernel's dn_flow_queue_64), so it does
+# not find the next pipe. Pipe 1 is listed before pipe 2 and has a queue once anything is uploaded, so only pipe 1 is
+# readable; `pipe 2 show` prints nothing, with or without pipe 2 (#119)
 pipe1_mbit() {
   dnctl list 2>/dev/null | awk '
     $1 == "00001:" {
@@ -232,9 +234,12 @@ pipe1_mbit() {
     }'
 }
 
-# Number of pipes. Headers are missing but each pipe prints a "mask:" line, so count those.
-# dnctl only shows everything, so pipes from other tools (Network Link Conditioner etc.) are counted too
-pipe_count() {
+# Number of "mask:" lines in the listing, shown as pipes= (the status line is a contract, docs/compatibility.md).
+# Not the number of pipes: a pipe prints one, or two once it has a queue, and nothing after the first pipe with a queue
+# is listed.
+# Once pipe 1 has carried traffic this is 2 whether pipe 2 exists or not. Only while pipe 1 is idle does it fall
+# below 2 without pipe 2, and then a pipe of another tool (Network Link Conditioner etc.) counts too (#119)
+mask_lines() {
   dnctl list 2>/dev/null | grep -c "^ *mask:" || true
 }
 
@@ -275,9 +280,10 @@ get() {
 status() {
   local rules up down pipes state down_src
   rules=$(anchor_rules)
-  pipes=$(pipe_count)
+  pipes=$(mask_lines)
   up=$(pipe1_mbit)
-  # For download, dnctl only confirms pipe 2 exists; the value comes from what on recorded (works around the display bug)
+  # dnctl cannot show pipe 2 (pipe1_mbit): download is the value on recorded, and pipe 2 itself is not confirmed.
+  # If pipe 2 alone is deleted, this still says on (docs/design.md)
   down=""; down_src=none
   if [ "$pipes" -ge 2 ] && [ -s "$APPLIED" ]; then
     down=$(awk '{print $2}' "$APPLIED")
@@ -292,7 +298,7 @@ status() {
   fi
   echo "netshape state=${state} up_mbit=${up:--} down_mbit=${down:--} down_src=${down_src} pipes=${pipes} rules=${rules} $(timer_fields)"
   pfctl -s info 2>/dev/null | head -1
-  echo "--- pipes (dnctl shows only pipe 1's header; the mask: line count is the pipe count)"
+  echo "--- pipes (dnctl stops after the first pipe that has carried traffic, so pipe 2 is usually not listed)"
   dnctl list 2>/dev/null || echo "(none)"
   echo "--- rules (anchor ${ANCHOR})"
   pfctl -a "$ANCHOR" -s dummynet 2>/dev/null | grep -v "^$" || echo "(no dummynet rules)"

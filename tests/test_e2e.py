@@ -401,6 +401,33 @@ class E2E(unittest.TestCase):
             agent("off")
             shutil.rmtree(shim, ignore_errors=True)
 
+    # #119: status cannot confirm pipe 2 on macOS (docs/design.md). dnctl stops listing after the first pipe that has
+    # carried traffic: pipe 2 shows while pipe 1 is idle, and not once pipe 1 has a queue. If this fails because pipe 2
+    # is listed, dnctl can show it now: make status check pipe 2 itself
+    @unittest.skipUnless(OS == "mac", "dnctl is macOS")
+    def test_17_status_cannot_confirm_pipe_2(self):
+        def dnctl(*args):
+            p = sh("sudo", "dnctl", *args)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            return p.stdout
+
+        # With no rule sending anything through them, the pipes have no queues and the listing goes on to pipe 2
+        dnctl("-q", "pipe", "1", "config", "bw", "1Mbit/s")
+        dnctl("-q", "pipe", "2", "config", "bw", "1Mbit/s")
+        try:
+            self.assertRegex(dnctl("pipe", "2", "show"), r"(?m)^00002: ")
+        finally:
+            dnctl("-q", "pipe", "delete", "1", "2")
+        self.netcap("on", "self")
+        try:
+            urllib.request.urlopen("https://github.com", timeout=60).close()  # through pipe 1
+            self.assertRegex(dnctl("list"), r"(?m)^00001: .* [1-9]\d* queues ")
+            self.assertNotRegex(dnctl("pipe", "2", "show"), r"(?m)^00002: ", "dnctl lists pipe 2 now")
+            dnctl("-q", "pipe", "delete", "2")  # succeeds: pipe 2 was there
+            self.assertEqual(self.row()["state"], "on")
+        finally:
+            self.netcap("off", "self")
+
     # docs/configuration.md: Export and import (on this machine, "self" is kept)
     def test_15_export_import(self):
         out = self.netcap("export")

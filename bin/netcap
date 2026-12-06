@@ -489,7 +489,7 @@ def cap_args(a):
     return args
 
 
-DOWN_NOTE = "* download is the value recorded at on, because dnctl on macOS cannot show the bandwidth of pipe 2 (the pipe itself was verified)"
+DOWN_NOTE = "* download is the value recorded at on: dnctl on macOS cannot show pipe 2, so neither its bandwidth nor that it exists is verified"
 
 STATUS_COLS = [
     ("host", 7, lambda r: r["host"]),
@@ -1836,7 +1836,7 @@ tailscale の up/down ではなく on/off にしている。
     "usage: netcap set <host>|all --up N --down N": "使い方: netcap set <host>|all --up N --down N",
     "--up / --down must be positive numbers in Mbit/s: {values}": "--up / --down は Mbit/s の正の数で渡す: {values}",
     "to undo: netcap off {host}": "戻すには: netcap off {host}",
-    DOWN_NOTE: "* 下りは on のときに記録した値。macOS の dnctl は pipe 2 の帯域を表示できないため (パイプ自体は確認済み)",
+    DOWN_NOTE: "* 下りは on のときに記録した値。macOS の dnctl は pipe 2 を表示できず、帯域も実在も確かめていない",
     "this machine": "この機器",
     "uninstall one device at a time": "uninstall は 1 台ずつ",
     "install the agent on a device and register it (this machine without --ssh)":
