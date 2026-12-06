@@ -8,6 +8,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-06
+
 ### Added
 
 - `netcap upgrade [<host>|all]` updates the agent on each device older than the CLI, one at a time, and keeps its boot
@@ -417,7 +419,8 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 - The `netcap` CLI, with verbs shaped after tailscale's, and the macOS shaper (pf + dummynet)
 
-[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/ken-ty/netcap/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ken-ty/netcap/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/ken-ty/netcap/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/ken-ty/netcap/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/ken-ty/netcap/compare/v0.15.0...v0.16.0
