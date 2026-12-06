@@ -958,16 +958,25 @@ foreach ($line in [IO.File]::ReadAllLines('{script.with_suffix(".txt")}')) {{
         self.netcap("on", "self", "--up", "1", "--down", "0.5")
         load = subprocess.Popen(["curl.exe", "-s", "-o", "NUL", "--max-time", "60",
                                  "https://speed.cloudflare.com/__down?bytes=50000000"])
+        start = time.monotonic()
         try:
-            time.sleep(3)
-            capped = measure()
+            # The download fills the queue in its own time (TCP may still be starting, or waiting out its first
+            # losses), and 3 s did not always do (#126): measure again until the capped fetch waits, for up to 30 s
+            while True:
+                capped = measure()
+                ended = load.poll()
+                if capped["internet"] > 0.5 or ended is not None or time.monotonic() - start > 30:
+                    break
+            waited = time.monotonic() - start
         finally:
             load.kill()
             self.netcap("off", "self")
             for _, srv in servers:
                 srv.shutdown()
         print("\n  seconds without a cap / at 0.5 Mbit/s down with a download running: " +
-              ", ".join(f"{k} {free[k]:.3f} / {capped[k]:.3f}" for k in free))
+              ", ".join(f"{k} {free[k]:.3f} / {capped[k]:.3f}" for k in free) +
+              f" (measured {waited:.1f} s after the download started)")
+        self.assertIsNone(ended, "the download ended before it filled the queue")
         self.assertGreater(capped["internet"], 0.5)  # the queue was full: this is what capped looks like
         self.assertLess(capped["loopback"], 2.0)  # 2 MB, about 32 s if it were capped
         self.assertLess(capped["dns"], 0.5)
