@@ -8,6 +8,12 @@ How to keep this file: [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## [Unreleased]
 
+### Fixed
+
+- The `*` note under `netcap status` no longer says macOS download's pipe was verified. `dnctl` cannot show pipe 2
+  once anything has been uploaded, so `status` does not confirm it: a cap whose pipe 2 alone was deleted still reads
+  `on` ([docs/design.md](docs/design.md#the--on-macos-download-in-status)) (#161)
+
 ## [0.18.0] - 2026-12-06
 
 ### Added

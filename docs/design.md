@@ -68,8 +68,14 @@ Pipe numbers are shared by the whole machine, so netcap cannot be used together 
 
 ## The `*` on macOS download in status
 
-On macOS, `dnctl` cannot show the bandwidth of the second pipe (macOS 26). For download, netcap only checks that
-the pipe exists, reads the value from what was recorded at `on`, and marks it with `*`.
+On macOS, `dnctl` stops listing pipes after the first one that has carried traffic (macOS 26): it reads each queue of
+that pipe as 8 bytes longer than the kernel wrote it, and does not find the next pipe. Pipe 1 (upload) comes first and
+has a queue as soon as anything is uploaded, so pipe 2 (download) is not listed, and `dnctl pipe 2 show` prints nothing
+whether pipe 2 exists or not. For download, netcap reads the value from what was recorded at `on` and marks it with `*`.
+
+`status` does not confirm that pipe 2 exists. If pipe 2 alone is deleted while the rules stay, dummynet drops what the
+download rules match, and `status` still says `on` ([#119](https://github.com/ken-ty/netcap/issues/119)). `pipes=` in
+its first line counts the `mask:` lines `dnctl` prints, not pipes. `on` or `off` puts it right.
 
 ## Windows keeps its state across reboots
 

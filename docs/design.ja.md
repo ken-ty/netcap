@@ -69,8 +69,14 @@ pipe 番号は機械全体で共有なので、pipe 1 / 2 を使う Network Link
 
 ## macOS の status の下りに付く `*`
 
-macOS の `dnctl` は 2 本目の pipe の帯域を表示できない (macOS 26)。下りは、pipe の実在だけ確かめ、
-値は `on` 時の記録から読んで `*` を付ける。
+macOS の `dnctl` は、通信が通ったことのある最初の pipe より後ろを一覧に出さない (macOS 26)。その pipe のキューを
+カーネルが書いたより 8 バイト長いものとして読み進め、次の pipe を見つけられない。pipe 1 (上り) が先に並び、何かを
+送った時点でキューを持つので、pipe 2 (下り) は一覧に出ず、`dnctl pipe 2 show` は pipe 2 の有無にかかわらず何も
+出さない。下りの値は `on` 時の記録から読んで `*` を付ける。
+
+`status` は pipe 2 の実在を確かめていない。ルールを残したまま pipe 2 だけが消されると、dummynet は下りのルールに
+当たるパケットを捨てるが、`status` は `on` と言い続ける ([#119](https://github.com/ken-ty/netcap/issues/119))。
+先頭行の `pipes=` は `dnctl` が出す `mask:` の行数で、pipe の本数ではない。`on` か `off` で元に戻る。
 
 ## Windows は再起動しても状態が残る
 
